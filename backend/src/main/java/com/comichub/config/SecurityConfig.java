@@ -14,6 +14,8 @@ package com.comichub.config;
 import com.comichub.security.CustomUserDetailsService;
 import com.comichub.security.JwtAuthenticationFilter;
 import com.comichub.security.JwtService;
+import com.comichub.security.OAuthLoginFailureHandler;
+import com.comichub.security.OAuthLoginSuccessHandler;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -63,7 +65,9 @@ public class SecurityConfig {
             AuthenticationProvider authenticationProvider,
             JwtService jwtService,
             CustomUserDetailsService userDetailsService,
-            CorsConfigurationSource corsConfigurationSource)
+            CorsConfigurationSource corsConfigurationSource,
+            OAuthLoginSuccessHandler oauthLoginSuccessHandler,
+            OAuthLoginFailureHandler oauthLoginFailureHandler)
             throws Exception {
 
         JwtAuthenticationFilter jwtAuthenticationFilter =
@@ -98,8 +102,21 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/auth/login",
-                                "/api/auth/refresh"
+                                "/api/auth/refresh",
+                                "/api/auth/email/verify",
+                                "/api/auth/email/verification/resend",
+                                "/api/auth/password-reset/request",
+                                "/api/auth/password-reset/confirm",
+                                "/api/auth/oauth/exchange"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/oauth/providers").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/subscriptions/plans").permitAll()
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/payments/vnpay/return",
+                                "/api/payments/vnpay/ipn"
+                        ).permitAll()
+                        .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
 
                         // Public registration creates only the default USER role.
                         .requestMatchers(
@@ -116,6 +133,8 @@ public class SecurityConfig {
                                 "/api/comics/*/chapters",
                                 "/api/comics/*/comments",
                                 "/api/comics/*/categories",
+                                "/api/comics/*/recommendations",
+                                "/api/users/*/avatar",
                                 "/api/chapters/*",
                                 "/api/chapters/*/pages",
                                 "/api/chapter-pages/*/image",
@@ -129,6 +148,9 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
+                .oauth2Login(oauth -> oauth
+                        .successHandler(oauthLoginSuccessHandler)
+                        .failureHandler(oauthLoginFailureHandler))
 
                 // Chạy JWT filter trước filter xác thực username/password
                 .addFilterBefore(

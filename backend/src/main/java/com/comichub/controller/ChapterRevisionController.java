@@ -7,8 +7,6 @@ import com.comichub.dto.chapter.ChapterRevisionUpdateRequest;
 import com.comichub.service.ChapterRevisionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -25,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URI;
 import java.util.List;
 
 @RestController
@@ -94,12 +93,12 @@ public class ChapterRevisionController {
 
     @GetMapping("/api/chapter-revision-pages/{pageId}/image")
     @PreAuthorize("hasAnyRole('AUTHOR', 'MODERATOR', 'ADMIN')")
-    public ResponseEntity<Resource> getPageImage(@PathVariable Long pageId) {
-        ChapterRevisionService.ImageFile image =
-                chapterRevisionService.getRevisionPageImage(pageId);
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600")
-                .contentType(MediaType.parseMediaType(image.contentType()))
-                .body(new FileSystemResource(image.path()));
+    public ResponseEntity<Void> getPageImage(@PathVariable Long pageId) {
+        URI imageUrl = URI.create(chapterRevisionService.getRevisionPageImageUrl(pageId));
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .location(imageUrl)
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .header("Referrer-Policy", "no-referrer")
+                .build();
     }
 }

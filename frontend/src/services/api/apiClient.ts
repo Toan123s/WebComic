@@ -6,6 +6,8 @@ import type { AuthSession } from '../../types/auth'
 
 const SESSION_KEY = 'comichub.session'
 const AUTH_EVENT = 'comichub:auth-changed'
+const configuredApiUrl = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || ''
+const apiBaseUrl = configuredApiUrl.replace(/\/+$/, '').replace(/\/api$/i, '')
 
 function isAuthSession(value: unknown): value is AuthSession {
   if (!value || typeof value !== 'object') return false
@@ -18,10 +20,13 @@ function isAuthSession(value: unknown): value is AuthSession {
     && typeof session.userId === 'number'
     && typeof session.username === 'string'
     && (typeof session.displayName === 'string' || session.displayName === null)
+    && (session.avatarUrl === undefined || typeof session.avatarUrl === 'string' || session.avatarUrl === null)
+    && Array.isArray(session.roles)
+    && session.roles.every((role) => typeof role === 'string')
 }
 
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || '',
+  baseURL: apiBaseUrl,
   headers: { 'Content-Type': 'application/json' },
 })
 
@@ -124,6 +129,20 @@ export function getApiErrorMessage(error: unknown): string {
       if (typeof details.title === 'string') return details.title
     }
     if (!error.response) return 'Không thể kết nối máy chủ. Hãy thử lại sau.'
+    switch (error.response.status) {
+      case 401:
+        return 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.'
+      case 403:
+        return 'Tài khoản hiện tại không có quyền thực hiện thao tác này.'
+      case 404:
+        return 'Không tìm thấy API hoặc dữ liệu được yêu cầu.'
+      case 429:
+        return 'Bạn gửi yêu cầu quá nhanh. Vui lòng chờ một chút rồi thử lại.'
+      case 500:
+      case 502:
+      case 503:
+        return 'Dịch vụ đang gặp sự cố hoặc chưa được cấu hình. Vui lòng thử lại sau.'
+    }
   }
   return 'Đã có lỗi xảy ra. Vui lòng thử lại.'
 }

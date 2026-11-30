@@ -1,7 +1,22 @@
-/*
- * ComicHub | Phụ trách: TV2 — Frontend
- * Trách nhiệm: gọi API đánh giá.
- * Trạng thái: CHƯA TRIỂN KHAI — file hiện đang rỗng, chưa có chức năng thực thi.
- * Việc cần làm: triển khai theo API contract và kiểu dữ liệu đã thống nhất; kiểm tra loading, error, empty và success phù hợp.
- * Lưu ý: không tự bịa endpoint hoặc response; dùng API contract thực tế và xử lý lỗi từ backend.
- */
+import { apiClient } from './apiClient'
+import type { Rating } from '../../types/social'
+
+export interface RatingRequest {
+  score: number
+  review?: string | null
+}
+
+export const ratingApi = {
+  async getMyRating(comicId: number): Promise<Rating> {
+    const { data } = await apiClient.get<Rating>(`/api/comics/${comicId}/rating`)
+    return data
+  },
+
+  async rate(comicId: number, request: RatingRequest): Promise<Rating> {
+    const { data } = await apiClient.put<Rating>(
+      `/api/comics/${comicId}/rating`,
+      request,
+    )
+    return data
+  },
+}

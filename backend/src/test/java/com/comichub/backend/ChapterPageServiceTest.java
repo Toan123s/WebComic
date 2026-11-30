@@ -7,15 +7,15 @@ import com.comichub.repository.ChapterPageRepository;
 import com.comichub.service.ChapterPageService;
 import com.comichub.service.ChapterService;
 import com.comichub.service.FileStorageService;
+import com.comichub.service.S3StorageService;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.api.io.TempDir;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -24,20 +24,18 @@ import org.springframework.util.unit.DataSize;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
-import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class ChapterPageServiceTest {
@@ -46,12 +44,19 @@ class ChapterPageServiceTest {
     private ChapterService chapterService;
     @Mock
     private ChapterPageRepository chapterPageRepository;
+    @Mock
+    private S3StorageService s3StorageService;
 
-    @InjectMocks
     private ChapterPageService chapterPageService;
 
-    @TempDir
-    Path uploadDirectory;
+    @BeforeEach
+    void setUp() {
+        chapterPageService = new ChapterPageService(
+                chapterService,
+                chapterPageRepository,
+                new FileStorageService(DataSize.ofMegabytes(10)),
+                s3StorageService);
+    }
 
     @AfterEach
     void clearTransactionSynchronization() {
@@ -62,113 +67,96 @@ class ChapterPageServiceTest {
 
     @Test
     void uploadedImagesAppendSequentialPageNumbersInRequestOrder() throws Exception {
-        FileStorageService fileStorageService = new FileStorageService(
-                uploadDirectory.toString(), DataSize.ofMegabytes(10));
-        chapterPageService = new ChapterPageService(
-                chapterService, chapterPageRepository, fileStorageService);
-
-        Chapter chapter = new Chapter();
-        chapter.setId(21L);
-        Comic comic = new Comic();
-        comic.setId(12L);
-        chapter.setComic(comic);
-        ChapterPage first = page(chapter, 1);
-        ChapterPage second = page(chapter, 2);
+        Chapter chapter = chapter(21L, 12L);
+        ChapterPage first = page(chapter, 1, "chapters/12/21/first.png");
+        ChapterPage second = page(chapter, 2, "chapters/12/21/second.png");
         when(chapterService.getEditableChapter(21L)).thenReturn(chapter);
         when(chapterPageRepository.findByChapter_IdOrderByPageNumberAsc(21L))
                 .thenReturn(List.of(first, second));
+        when(s3StorageService.createChapterPageKey(12L, 21L, ".png"))
+                .thenReturn("chapters/12/21/new-1.png", "chapters/12/21/new-2.png");
         when(chapterPageRepository.saveAllAndFlush(anyList()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         TransactionSynchronizationManager.initSynchronization();
 
-        byte[] image = createPng();
         var result = chapterPageService.uploadPages(21L, List.of(
-                new MockMultipartFile("files", "first.png", "image/png", image),
-                new MockMultipartFile("files", "second.png", "image/png", image)));
+                image("first.png", createPng()),
+                image("second.png", createPng())));
 
         assertEquals(List.of(3, 4), result.stream().map(item -> item.pageNumber()).toList());
         assertEquals(4, chapter.getPageCount());
+        verify(s3StorageService).upload(
+                org.mockito.ArgumentMatchers.eq("chapters/12/21/new-1.png"),
+                argThat(image -> "image/png".equals(image.contentType())
+                        && image.width() == 1
+                        && image.height() == 1));
         verify(chapterPageRepository).saveAllAndFlush(anyList());
-        for (TransactionSynchronization synchronization
-                : TransactionSynchronizationManager.getSynchronizations()) {
-            synchronization.afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
-        }
     }
 
     @Test
-    void failedBatchUploadRemovesFilesWrittenEarlierInTheBatch() throws Exception {
-        FileStorageService fileStorageService = new FileStorageService(
-                uploadDirectory.toString(), DataSize.ofMegabytes(10));
-        chapterPageService = new ChapterPageService(
-                chapterService, chapterPageRepository, fileStorageService);
-        Chapter chapter = new Chapter();
-        chapter.setId(21L);
-        Comic comic = new Comic();
-        comic.setId(12L);
-        chapter.setComic(comic);
+    void failedBatchUploadCleansPreviouslyUploadedObjectsAfterRollback() throws Exception {
+        Chapter chapter = chapter(21L, 12L);
         when(chapterService.getEditableChapter(21L)).thenReturn(chapter);
         when(chapterPageRepository.findByChapter_IdOrderByPageNumberAsc(21L))
                 .thenReturn(List.of());
+        when(s3StorageService.createChapterPageKey(12L, 21L, ".png"))
+                .thenReturn("chapters/12/21/first.png");
         TransactionSynchronizationManager.initSynchronization();
 
         assertThrows(IllegalArgumentException.class, () -> chapterPageService.uploadPages(
                 21L,
-                List.of(
-                        new MockMultipartFile("files", "valid.png", "image/png", createPng()),
-                        new MockMultipartFile(
-                                "files", "invalid.png", "image/png", "not an image".getBytes()))));
+                List.of(image("valid.png", createPng()), image("invalid.png", "not an image".getBytes()))));
 
-        for (TransactionSynchronization synchronization
-                : TransactionSynchronizationManager.getSynchronizations()) {
-            synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
-        }
-        Path chapterDirectory = uploadDirectory.resolve("chapters").resolve("12").resolve("21");
-        try (var files = java.nio.file.Files.list(chapterDirectory)) {
-            assertFalse(files.findAny().isPresent());
-        }
+        completeTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(s3StorageService).delete("chapters/12/21/first.png");
+        verify(chapterPageRepository, never()).saveAllAndFlush(anyList());
     }
 
     @Test
-    void databaseFailureAfterWritingBatchRemovesAllUploadedFiles() throws Exception {
-        FileStorageService fileStorageService = new FileStorageService(
-                uploadDirectory.toString(), DataSize.ofMegabytes(10));
-        chapterPageService = new ChapterPageService(
-                chapterService, chapterPageRepository, fileStorageService);
-        Chapter chapter = new Chapter();
-        chapter.setId(21L);
-        Comic comic = new Comic();
-        comic.setId(12L);
-        chapter.setComic(comic);
+    void databaseFailureAfterUploadCleansAllObjectsAfterRollback() throws Exception {
+        Chapter chapter = chapter(21L, 12L);
         when(chapterService.getEditableChapter(21L)).thenReturn(chapter);
         when(chapterPageRepository.findByChapter_IdOrderByPageNumberAsc(21L))
                 .thenReturn(List.of());
+        when(s3StorageService.createChapterPageKey(12L, 21L, ".png"))
+                .thenReturn("chapters/12/21/first.png", "chapters/12/21/second.png");
         doThrow(new DataIntegrityViolationException("test persistence failure"))
                 .when(chapterPageRepository).saveAllAndFlush(anyList());
         TransactionSynchronizationManager.initSynchronization();
 
         assertThrows(DataIntegrityViolationException.class,
                 () -> chapterPageService.uploadPages(21L, List.of(
-                        new MockMultipartFile("files", "first.png", "image/png", createPng()),
-                        new MockMultipartFile("files", "second.png", "image/png", createPng()))));
+                        image("first.png", createPng()),
+                        image("second.png", createPng()))));
 
-        for (TransactionSynchronization synchronization
-                : TransactionSynchronizationManager.getSynchronizations()) {
-            synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
-        }
-        Path chapterDirectory = uploadDirectory.resolve("chapters").resolve("12").resolve("21");
-        try (var files = java.nio.file.Files.list(chapterDirectory)) {
-            assertFalse(files.findAny().isPresent());
-        }
+        completeTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(s3StorageService).delete("chapters/12/21/first.png");
+        verify(s3StorageService).delete("chapters/12/21/second.png");
     }
 
     @Test
-    void uploadRejectsEmptyBatchAndDoesNotPersistPages() {
-        chapterPageService = new ChapterPageService(
-                chapterService, chapterPageRepository,
-                new FileStorageService(uploadDirectory.toString(), DataSize.ofMegabytes(10)));
-        Chapter chapter = new Chapter();
-        chapter.setId(21L);
+    void s3UploadFailureSchedulesCleanupForPotentiallyCreatedObject() throws Exception {
+        Chapter chapter = chapter(21L, 12L);
         when(chapterService.getEditableChapter(21L)).thenReturn(chapter);
+        when(chapterPageRepository.findByChapter_IdOrderByPageNumberAsc(21L))
+                .thenReturn(List.of());
+        when(s3StorageService.createChapterPageKey(12L, 21L, ".png"))
+                .thenReturn("chapters/12/21/uncertain.png");
+        doThrow(new IllegalStateException("network timeout"))
+                .when(s3StorageService).upload(any(), any());
+        TransactionSynchronizationManager.initSynchronization();
+
+        assertThrows(IllegalStateException.class,
+                () -> chapterPageService.uploadPages(
+                        21L, List.of(image("page.png", createPng()))));
+
+        completeTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(s3StorageService).delete("chapters/12/21/uncertain.png");
+    }
+
+    @Test
+    void emptyBatchIsRejectedBeforePersistence() {
+        when(chapterService.getEditableChapter(21L)).thenReturn(chapter(21L, 12L));
 
         assertThrows(IllegalArgumentException.class,
                 () -> chapterPageService.uploadPages(21L, List.of()));
@@ -177,39 +165,21 @@ class ChapterPageServiceTest {
 
     @Test
     void nonOwnerCannotUploadPages() throws Exception {
-        FileStorageService fileStorageService = mock(FileStorageService.class);
-        chapterPageService = new ChapterPageService(
-                chapterService, chapterPageRepository, fileStorageService);
         doThrow(new AccessDeniedException("forbidden"))
                 .when(chapterService).getEditableChapter(21L);
-
         assertThrows(AccessDeniedException.class,
-                () -> chapterPageService.uploadPages(21L, List.of(
-                        new MockMultipartFile("files", "page.png", "image/png", createPng()))));
-        verify(chapterPageRepository, never())
-                .findByChapter_IdOrderByPageNumberAsc(21L);
-        verify(fileStorageService, never()).storeChapterPage(any(), any(), any());
+                () -> chapterPageService.uploadPages(
+                        21L, List.of(image("page.png", createPng()))));
+        verify(s3StorageService, never()).upload(any(), any());
     }
 
     @Test
-    void deletingPageRemovesFileOnlyAfterDatabaseCommit() throws Exception {
-        FileStorageService fileStorageService = new FileStorageService(
-                uploadDirectory.toString(), DataSize.ofMegabytes(10));
-        chapterPageService = new ChapterPageService(
-                chapterService, chapterPageRepository, fileStorageService);
-        Chapter chapter = new Chapter();
-        chapter.setId(21L);
-        Comic comic = new Comic();
-        comic.setId(12L);
-        chapter.setComic(comic);
-        var stored = fileStorageService.storeChapterPage(
-                new MockMultipartFile("files", "page.png", "image/png", createPng()),
-                12L, 21L);
-        ChapterPage page = page(chapter, 1);
+    void deletingPageRemovesS3ObjectOnlyAfterDatabaseCommit() {
+        Chapter chapter = chapter(21L, 12L);
+        ChapterPage page = page(chapter, 1, "chapters/12/21/page.png");
         page.setId(41L);
-        page.setImageUrl(stored.relativePath());
         when(chapterPageRepository.findWithDetailsById(41L))
-                .thenReturn(java.util.Optional.of(page));
+                .thenReturn(Optional.of(page));
         when(chapterService.getEditableChapter(21L)).thenReturn(chapter);
         when(chapterPageRepository.findByChapter_IdOrderByPageNumberAsc(21L))
                 .thenReturn(List.of(page));
@@ -217,21 +187,30 @@ class ChapterPageServiceTest {
 
         chapterPageService.deletePage(41L);
 
-        Path storedFile = fileStorageService.resolveStoredFile(stored.relativePath());
-        assertTrue(java.nio.file.Files.exists(storedFile));
-        for (TransactionSynchronization synchronization
-                : TransactionSynchronizationManager.getSynchronizations()) {
-            synchronization.afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
-        }
-        assertFalse(java.nio.file.Files.exists(storedFile));
+        verify(s3StorageService, never()).delete(any());
+        completeTransaction(TransactionSynchronization.STATUS_COMMITTED);
+        verify(s3StorageService).delete("chapters/12/21/page.png");
     }
 
-    private ChapterPage page(Chapter chapter, int number) {
+    private Chapter chapter(Long chapterId, Long comicId) {
+        Chapter chapter = new Chapter();
+        chapter.setId(chapterId);
+        Comic comic = new Comic();
+        comic.setId(comicId);
+        chapter.setComic(comic);
+        return chapter;
+    }
+
+    private ChapterPage page(Chapter chapter, int number, String objectKey) {
         ChapterPage page = new ChapterPage();
         page.setChapter(chapter);
         page.setPageNumber(number);
-        page.setImageUrl("existing-" + number + ".png");
+        page.setImageUrl(objectKey);
         return page;
+    }
+
+    private MockMultipartFile image(String name, byte[] bytes) {
+        return new MockMultipartFile("files", name, "image/png", bytes);
     }
 
     private byte[] createPng() throws Exception {
@@ -239,5 +218,12 @@ class ChapterPageServiceTest {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ImageIO.write(image, "png", output);
         return output.toByteArray();
+    }
+
+    private void completeTransaction(int status) {
+        for (TransactionSynchronization synchronization
+                : TransactionSynchronizationManager.getSynchronizations()) {
+            synchronization.afterCompletion(status);
+        }
     }
 }

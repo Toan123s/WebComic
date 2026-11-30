@@ -36,6 +36,8 @@ DROP TABLE IF EXISTS comic_categories;
 DROP TABLE IF EXISTS comic_revisions;
 DROP TABLE IF EXISTS categories;
 DROP TABLE IF EXISTS comics;
+DROP TABLE IF EXISTS payment_orders;
+DROP TABLE IF EXISTS subscriptions;
 DROP TABLE IF EXISTS refresh_tokens;
 DROP TABLE IF EXISTS user_roles;
 DROP TABLE IF EXISTS roles;
@@ -55,6 +57,7 @@ CREATE TABLE users (
     avatar_url     NVARCHAR(500)  NULL,
     bio            NVARCHAR(500)  NULL,
     status         VARCHAR(20)    NOT NULL CONSTRAINT DF_users_status DEFAULT 'ACTIVE',
+    email_verified BIT            NOT NULL CONSTRAINT DF_users_email_verified DEFAULT 1,
     last_login_at  DATETIME2      NULL,
     created_at     DATETIME2      NOT NULL CONSTRAINT DF_users_created_at DEFAULT SYSDATETIME(),
     updated_at     DATETIME2      NOT NULL CONSTRAINT DF_users_updated_at DEFAULT SYSDATETIME(),
@@ -95,6 +98,104 @@ CREATE TABLE refresh_tokens (
     CONSTRAINT UQ_refresh_tokens_token UNIQUE (token),
     CONSTRAINT FK_refresh_tokens_user  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+GO
+
+CREATE TABLE account_action_tokens (
+    id          BIGINT IDENTITY(1,1) NOT NULL,
+    user_id     BIGINT NOT NULL,
+    token_hash  CHAR(64) NOT NULL,
+    token_type  VARCHAR(30) NOT NULL,
+    expires_at  DATETIME2 NOT NULL,
+    created_at  DATETIME2 NOT NULL CONSTRAINT DF_account_action_tokens_created_at DEFAULT SYSDATETIME(),
+    consumed_at DATETIME2 NULL,
+    CONSTRAINT PK_account_action_tokens PRIMARY KEY (id),
+    CONSTRAINT UQ_account_action_tokens_hash UNIQUE (token_hash),
+    CONSTRAINT FK_account_action_tokens_user FOREIGN KEY (user_id)
+        REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT CK_account_action_tokens_type CHECK (
+        token_type IN ('EMAIL_VERIFICATION', 'PASSWORD_RESET')
+    )
+);
+GO
+CREATE INDEX IX_account_action_tokens_user_type
+    ON account_action_tokens(user_id, token_type, consumed_at);
+GO
+
+CREATE TABLE social_accounts (
+    id               BIGINT IDENTITY(1,1) NOT NULL,
+    user_id          BIGINT NOT NULL,
+    provider         VARCHAR(20) NOT NULL,
+    provider_user_id NVARCHAR(200) NOT NULL,
+    created_at       DATETIME2 NOT NULL CONSTRAINT DF_social_accounts_created_at DEFAULT SYSDATETIME(),
+    CONSTRAINT PK_social_accounts PRIMARY KEY (id),
+    CONSTRAINT UQ_social_accounts_provider_user UNIQUE (provider, provider_user_id),
+    CONSTRAINT UQ_social_accounts_user_provider UNIQUE (user_id, provider),
+    CONSTRAINT FK_social_accounts_user FOREIGN KEY (user_id)
+        REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT CK_social_accounts_provider CHECK (provider IN ('GOOGLE', 'FACEBOOK'))
+);
+GO
+
+CREATE TABLE oauth_login_codes (
+    id          BIGINT IDENTITY(1,1) NOT NULL,
+    user_id     BIGINT NOT NULL,
+    code_hash   CHAR(64) NOT NULL,
+    expires_at  DATETIME2 NOT NULL,
+    created_at  DATETIME2 NOT NULL CONSTRAINT DF_oauth_login_codes_created_at DEFAULT SYSDATETIME(),
+    consumed_at DATETIME2 NULL,
+    CONSTRAINT PK_oauth_login_codes PRIMARY KEY (id),
+    CONSTRAINT UQ_oauth_login_codes_hash UNIQUE (code_hash),
+    CONSTRAINT FK_oauth_login_codes_user FOREIGN KEY (user_id)
+        REFERENCES users(id) ON DELETE CASCADE
+);
+GO
+CREATE INDEX IX_oauth_login_codes_expiry ON oauth_login_codes(expires_at, consumed_at);
+GO
+
+CREATE TABLE subscriptions (
+    id          BIGINT IDENTITY(1,1) NOT NULL,
+    user_id     BIGINT NOT NULL,
+    plan_code   VARCHAR(20) NOT NULL,
+    status      VARCHAR(20) NOT NULL,
+    starts_at   DATETIME2 NOT NULL,
+    expires_at  DATETIME2 NOT NULL,
+    updated_at  DATETIME2 NOT NULL,
+    CONSTRAINT PK_subscriptions PRIMARY KEY (id),
+    CONSTRAINT UQ_subscriptions_user_plan UNIQUE (user_id, plan_code),
+    CONSTRAINT FK_subscriptions_user FOREIGN KEY (user_id)
+        REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT CK_subscriptions_plan CHECK (plan_code IN ('READER_AI', 'CREATOR')),
+    CONSTRAINT CK_subscriptions_status CHECK (status IN ('ACTIVE', 'CANCELLED', 'EXPIRED'))
+);
+GO
+CREATE INDEX IX_subscriptions_access
+    ON subscriptions(user_id, plan_code, status, expires_at);
+GO
+
+CREATE TABLE payment_orders (
+    id                      BIGINT IDENTITY(1,1) NOT NULL,
+    user_id                 BIGINT NOT NULL,
+    txn_ref                 VARCHAR(64) NOT NULL,
+    plan_code               VARCHAR(20) NOT NULL,
+    amount_vnd              BIGINT NOT NULL,
+    status                  VARCHAR(20) NOT NULL,
+    gateway_transaction_no  VARCHAR(100) NULL,
+    response_code           VARCHAR(10) NULL,
+    transaction_status      VARCHAR(10) NULL,
+    created_at              DATETIME2 NOT NULL,
+    expires_at              DATETIME2 NOT NULL,
+    paid_at                 DATETIME2 NULL,
+    CONSTRAINT PK_payment_orders PRIMARY KEY (id),
+    CONSTRAINT UQ_payment_orders_txn_ref UNIQUE (txn_ref),
+    CONSTRAINT FK_payment_orders_user FOREIGN KEY (user_id)
+        REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT CK_payment_orders_plan CHECK (plan_code IN ('READER_AI', 'CREATOR')),
+    CONSTRAINT CK_payment_orders_status CHECK (status IN ('PENDING', 'PAID', 'FAILED')),
+    CONSTRAINT CK_payment_orders_amount CHECK (amount_vnd > 0)
+);
+GO
+CREATE INDEX IX_payment_orders_user_created
+    ON payment_orders(user_id, created_at DESC);
 GO
 
 /* =====================================================================

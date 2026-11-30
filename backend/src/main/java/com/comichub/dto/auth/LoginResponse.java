@@ -11,6 +11,8 @@
 
 package com.comichub.dto.auth;
 
+import java.util.List;
+
 public record LoginResponse(
         String accessToken,
         String refreshToken,
@@ -19,5 +21,7 @@ public record LoginResponse(
         long refreshExpiresIn,
         Long userId,
         String username,
-        String displayName
+        String displayName,
+        String avatarUrl,
+        List<String> roles
 ) {}

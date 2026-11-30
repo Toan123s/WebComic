@@ -30,7 +30,6 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -59,6 +58,7 @@ public class ChapterRevisionService {
     private final UserRepository userRepository;
     private final ModerationLogRepository moderationLogRepository;
     private final FileStorageService fileStorageService;
+    private final S3StorageService s3StorageService;
 
     public ChapterRevisionService(
             ChapterRevisionRepository revisionRepository,
@@ -67,7 +67,8 @@ public class ChapterRevisionService {
             ChapterPageRepository chapterPageRepository,
             UserRepository userRepository,
             ModerationLogRepository moderationLogRepository,
-            FileStorageService fileStorageService) {
+            FileStorageService fileStorageService,
+            S3StorageService s3StorageService) {
         this.revisionRepository = revisionRepository;
         this.revisionPageRepository = revisionPageRepository;
         this.chapterRepository = chapterRepository;
@@ -75,6 +76,7 @@ public class ChapterRevisionService {
         this.userRepository = userRepository;
         this.moderationLogRepository = moderationLogRepository;
         this.fileStorageService = fileStorageService;
+        this.s3StorageService = s3StorageService;
     }
 
     @Transactional
@@ -151,24 +153,27 @@ public class ChapterRevisionService {
                 .map(ChapterRevisionPage::getPageNumber)
                 .max(Comparator.naturalOrder())
                 .orElse(0) + 1;
-        List<String> uploadedPaths = new ArrayList<>();
-        deleteUploadsOnRollback(uploadedPaths);
+        List<String> uploadedKeys = new ArrayList<>();
+        deleteUploadsOnRollback(uploadedKeys);
         List<ChapterRevisionPage> newPages = new ArrayList<>();
 
         for (int index = 0; index < files.size(); index++) {
-            var stored = fileStorageService.storeChapterPage(
-                    files.get(index),
+            FileStorageService.ValidatedImage image =
+                    fileStorageService.validate(files.get(index));
+            String objectKey = s3StorageService.createChapterPageKey(
                     revision.getChapter().getComic().getId(),
-                    revision.getChapter().getId());
-            uploadedPaths.add(stored.relativePath());
+                    revision.getChapter().getId(),
+                    image.extension());
+            uploadedKeys.add(objectKey);
+            s3StorageService.upload(objectKey, image);
 
             ChapterRevisionPage page = new ChapterRevisionPage();
             page.setRevision(revision);
             page.setPageNumber(nextPageNumber + index);
-            page.setImageUrl(stored.relativePath());
-            page.setWidth(stored.width());
-            page.setHeight(stored.height());
-            page.setFileSize(stored.fileSize());
+            page.setImageUrl(objectKey);
+            page.setWidth(image.width());
+            page.setHeight(image.height());
+            page.setFileSize(image.fileSize());
             page.setUploadedForRevision(true);
             newPages.add(page);
         }
@@ -177,11 +182,10 @@ public class ChapterRevisionService {
                 .toList();
     }
 
-    public ImageFile getRevisionPageImage(Long pageId) {
+    public String getRevisionPageImageUrl(Long pageId) {
         ChapterRevisionPage page = findRevisionPage(pageId);
         requireOwnerOrModerator(page.getRevision().getChapter());
-        Path path = fileStorageService.resolveStoredFile(page.getImageUrl());
-        return new ImageFile(path, fileStorageService.contentType(page.getImageUrl()));
+        return s3StorageService.createPresignedGetUrl(page.getImageUrl());
     }
 
     @Transactional
@@ -564,43 +568,43 @@ public class ChapterRevisionService {
         return SecurityContextHolder.getContext().getAuthentication();
     }
 
-    private void deleteUploadsOnRollback(List<String> paths) {
+    private void deleteUploadsOnRollback(List<String> objectKeys) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
                 if (status != STATUS_COMMITTED) {
-                    paths.forEach(ChapterRevisionService.this::deleteFileAndLogFailure);
+                    objectKeys.forEach(ChapterRevisionService.this::deleteFileAndLogFailure);
                 }
             }
         });
     }
 
-    private void deleteFileAfterCommit(String path) {
-        deleteFilesAfterCommit(List.of(path));
+    private void deleteFileAfterCommit(String objectKey) {
+        deleteFilesAfterCommit(List.of(objectKey));
     }
 
-    private void deleteFilesAfterCommit(List<String> paths) {
-        if (paths.isEmpty()) {
+    private void deleteFilesAfterCommit(List<String> objectKeys) {
+        if (objectKeys.isEmpty()) {
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
                 if (status == STATUS_COMMITTED) {
-                    paths.forEach(ChapterRevisionService.this::deleteFileAndLogFailure);
+                    objectKeys.forEach(ChapterRevisionService.this::deleteFileAndLogFailure);
                 }
             }
         });
     }
 
-    private void deleteFileAndLogFailure(String path) {
+    private void deleteFileAndLogFailure(String objectKey) {
         try {
-            fileStorageService.delete(path);
+            s3StorageService.delete(objectKey);
         } catch (RuntimeException exception) {
-            LOGGER.error("Không thể dọn tệp chapter revision: {}", path, exception);
+            LOGGER.error(
+                    "Xóa S3 object thất bại sau transaction; dùng Object Key này để retry thủ công: {}",
+                    objectKey,
+                    exception);
         }
-    }
-
-    public record ImageFile(Path path, String contentType) {
     }
 }

@@ -1,6 +1,5 @@
 package com.comichub.service;
 
-import com.comichub.exception.ResourceNotFoundException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.unit.DataSize;
@@ -11,11 +10,7 @@ import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.Iterator;
-import java.util.UUID;
 
 @Service
 public class FileStorageService {
@@ -24,19 +19,16 @@ public class FileStorageService {
     private static final String JPEG = "image/jpeg";
     private static final String WEBP = "image/webp";
 
-    private final Path uploadRoot;
     private final long maxFileSize;
 
     public FileStorageService(
-            @Value("${app.upload.dir:../uploads}") String uploadDirectory,
             @Value("${spring.servlet.multipart.max-file-size:10MB}") DataSize maxFileSize) {
-        this.uploadRoot = Path.of(uploadDirectory).toAbsolutePath().normalize();
         this.maxFileSize = maxFileSize.toBytes();
     }
 
-    public StoredImage storeChapterPage(MultipartFile file, Long comicId, Long chapterId) {
+    public ValidatedImage validate(MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("Ảnh trang truyện không được để trống");
+            throw new IllegalArgumentException("Ảnh tải lên không được để trống");
         }
         if (file.getSize() > maxFileSize) {
             throw new IllegalArgumentException("Ảnh vượt quá giới hạn "
@@ -51,71 +43,13 @@ public class FileStorageService {
         }
 
         ImageInfo imageInfo = inspect(content);
-        String fileName = UUID.randomUUID() + imageInfo.extension();
-        Path directory = uploadRoot.resolve("chapters")
-                .resolve(comicId.toString())
-                .resolve(chapterId.toString())
-                .normalize();
-        Path target = directory.resolve(fileName).normalize();
-        if (!target.startsWith(uploadRoot)) {
-            throw new IllegalStateException("Đường dẫn lưu ảnh không hợp lệ");
-        }
-
-        try {
-            Files.createDirectories(directory);
-            Files.write(target, content, StandardOpenOption.CREATE_NEW);
-        } catch (IOException exception) {
-            try {
-                Files.deleteIfExists(target);
-            } catch (IOException cleanupException) {
-                exception.addSuppressed(cleanupException);
-            }
-            throw new IllegalStateException("Không thể lưu ảnh tải lên", exception);
-        }
-
-        String relativePath = uploadRoot.relativize(target).toString();
-        return new StoredImage(
-                relativePath,
+        return new ValidatedImage(
+                content,
                 imageInfo.contentType(),
+                imageInfo.extension(),
                 imageInfo.width(),
                 imageInfo.height(),
                 content.length);
-    }
-
-    public Path resolveStoredFile(String relativePath) {
-        Path file = uploadRoot.resolve(relativePath).normalize();
-        if (!file.startsWith(uploadRoot)) {
-            throw new IllegalArgumentException("Đường dẫn ảnh không hợp lệ");
-        }
-        if (!Files.isRegularFile(file)) {
-            throw new ResourceNotFoundException("Không tìm thấy tệp ảnh");
-        }
-        return file;
-    }
-
-    public String contentType(String relativePath) {
-        if (relativePath.endsWith(".png")) {
-            return PNG;
-        }
-        if (relativePath.endsWith(".jpg")) {
-            return JPEG;
-        }
-        if (relativePath.endsWith(".webp")) {
-            return WEBP;
-        }
-        throw new IllegalArgumentException("Định dạng ảnh không được hỗ trợ");
-    }
-
-    public void delete(String relativePath) {
-        Path file = uploadRoot.resolve(relativePath).normalize();
-        if (!file.startsWith(uploadRoot)) {
-            throw new IllegalArgumentException("Đường dẫn xóa ảnh không hợp lệ");
-        }
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException exception) {
-            throw new IllegalStateException("Không thể xóa ảnh khỏi ổ đĩa", exception);
-        }
     }
 
     private ImageInfo inspect(byte[] content) {
@@ -205,9 +139,10 @@ public class FileStorageService {
                 && chunkSize >= (bytes[15] == 'X' ? 10 : bytes[15] == 'L' ? 5 : 10);
     }
 
-    public record StoredImage(
-            String relativePath,
+    public record ValidatedImage(
+            byte[] content,
             String contentType,
+            String extension,
             Integer width,
             Integer height,
             long fileSize) {
@@ -220,4 +155,3 @@ public class FileStorageService {
             Integer height) {
     }
 }
-

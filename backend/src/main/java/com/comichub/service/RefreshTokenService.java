@@ -105,6 +105,14 @@ public class RefreshTokenService {
                 });
     }
 
+    @Transactional
+    public void revokeAllActiveForUser(Long userId) {
+                if (userId == null) {
+                    throw new IllegalArgumentException("User ID không được để trống");
+                }
+                refreshTokenRepository.revokeAllActiveByUserId(userId);
+    }
+
     private String generateToken() {
         byte[] bytes = new byte[32];
         secureRandom.nextBytes(bytes);

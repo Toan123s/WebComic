@@ -4,7 +4,7 @@
 
 Ma trận này ghi nhận route có mapping HTTP thực tế trong `backend/src/main/java/com/comichub/controller`; file controller/service dạng khung không được xem là endpoint đã tồn tại. Kiểm tra mã nguồn không đồng nghĩa endpoint đã được nghiệm thu. Bằng chứng chạy test được ghi riêng ở cuối tài liệu.
 
-Role hợp lệ lấy từ `database/seed/Roles.sql`: `USER`, `AUTHOR`, `MODERATOR`, `ADMIN`. `GUEST` là anonymous, không phải role. Access token chỉ xác định username; `CustomUserDetailsService` nạp authorities từ `user_roles` và chỉ công nhận bốn role trên. Đăng ký công khai chỉ gán role `USER`; request không nhận role.
+Role hợp lệ lấy từ `database/seed/Roles.sql`: `USER`, `AUTHOR`, `MODERATOR`, `ADMIN`. `GUEST` là anonymous, không phải role. Access token chỉ xác định username; `CustomUserDetailsService` nạp authorities từ `user_roles`, chỉ công nhận bốn role trên và chỉ cấp `AUTHOR` khi gói Creator còn hạn. Đăng ký công khai chỉ gán role `USER`; request không nhận role.
 
 HTTP status: anonymous tới API riêng tư `401`; authenticated nhưng thiếu role/ownership `403`; tài nguyên không công khai hoặc cần ẩn danh tính trả `404` ở Service; vi phạm trạng thái/duplicate trả `409`; request sai `400`.
 
@@ -21,6 +21,13 @@ HTTP status: anonymous tới API riêng tư `401`; authenticated nhưng thiếu 
 | PUT | `/api/users/{id}` | Authenticated; user chính chủ hoặc `ADMIN` | DTO chỉ cập nhật username/email/profile, không có role/status/password | Service kiểm tra ownership; chưa có MVC owner test |
 | DELETE | `/api/users/{id}` | `ADMIN` | Chỉ admin xóa tài khoản | `SecurityAuthorizationIntegrationTest` kiểm tra role list; chưa có delete MVC test |
 | GET/PUT | `/api/users/me` | Authenticated | Luôn thao tác trên tài khoản lấy từ principal; profile DTO không đổi role/status/password | `SecurityAuthorizationIntegrationTest` (SQL Server) |
+| POST | `/api/reader/ai/chat` | Authenticated; cần gói `READER_AI` hoặc `CREATOR` còn hạn | Không lưu hội thoại; context chỉ gồm comic PUBLISHED, model recommendation IDs được đối chiếu catalog; hết quyền trả `402` | `ReaderAiServiceTest`, `SubscriptionAccessServiceTest`; chưa có Gemini live test |
+| GET | `/api/subscriptions/plans` | Public | Giá `0` hoặc thiếu cấu hình làm `purchaseEnabled=false` | Chưa có controller integration test |
+| GET | `/api/subscriptions/me` | Authenticated | Chỉ trả trạng thái gói của principal hiện tại | `SubscriptionAccessServiceTest`; chưa có DB integration test |
+| POST | `/api/payments/vnpay/checkout` | Authenticated | Server chọn giá; client chỉ gửi mã gói | `PaymentServiceTest`; chưa có VNPay sandbox test |
+| GET | `/api/payments/vnpay/return` | Public callback | Phải qua xác minh chữ ký/merchant/order/amount trước khi cập nhật giao dịch | `VnPayGatewayTest`, `PaymentServiceTest` |
+| GET | `/api/payments/vnpay/ipn` | Public server-to-server callback | Xác minh chữ ký và xử lý idempotent; cần endpoint HTTPS công khai để VNPay gọi | `VnPayGatewayTest`, `PaymentServiceTest` |
+| GET | `/api/payments/orders/{txnRef}` | Authenticated | Chỉ chủ giao dịch xem order | Chưa có controller integration test |
 | GET | `/api/comics` | Public | Chỉ comic `PUBLISHED`, chưa xóa | SQL Server `BackendApplicationTests` |
 | GET | `/api/comics/search` | Public | Chỉ comic `PUBLISHED`; bộ lọc và phân trang được validate | `ComicServiceTest`, SQL Server `BackendApplicationTests` |
 | GET | `/api/comics/{id}` | Public nếu đã xuất bản; nếu không thì owner/`MODERATOR`/`ADMIN` | Comic private không tiết lộ cho người khác (`404`) | Service rule; chưa có MVC status test |
@@ -110,6 +117,7 @@ Report có trạng thái `OPEN → IN_PROGRESS → RESOLVED/REJECTED`; migration
 |---|---|---|
 | `.\mvnw.cmd -Dtest=BackendApplicationTests,SecurityAuthorizationIntegrationTest,UserServiceTest,CustomUserDetailsServiceTest,ComicServiceTest,ChapterServiceTest,BookmarkServiceTest,JwtAuthenticationFilterTest test` | Unit + Spring Security integration + SQL Server role/ownership | PASS — 48 tests, 0 failures/errors (lần chạy targeted trước các test bổ sung cuối) |
 | `.\mvnw.cmd "-Dtest=FollowRatingNotificationIntegrationTest,RatingServiceTest,ChapterServiceTest,UserServiceTest" test` | Follow/notification/rating và phụ thuộc trực tiếp trên SQL Server | PASS — 25 tests, 0 failures/errors |
-| `.\mvnw.cmd test` | Full suite sau cập nhật RBAC/workflow, Reading History, role/admin logs và chapter revision | Cập nhật sau khi chạy trên DB đã áp dụng migration `002` và `003` |
+| `.\mvnw.cmd "-Dtest=AuthServiceTest,OAuthLoginCodeServiceTest,VnPayGatewayTest,PaymentServiceTest,SubscriptionAccessServiceTest" test` | Auth, VNPay signing/callback, subscription access/renewal | PASS — 15 tests, 0 failures/errors; không kết nối VNPay thật |
+| `.\mvnw.cmd test` | Full suite sau cập nhật RBAC/workflow, Reading History, role/admin logs, chapter revision và subscription | Cập nhật sau khi chạy trên DB đã áp dụng các migration liên quan, gồm `002`, `003` và `008` |
 
 `SecurityAuthorizationIntegrationTest` dùng Spring Security filter chain thực tế với mock principal (không phát JWT); test ownership tạo dữ liệu tạm trong SQL Server trong transaction rollback. Không xem đây là JWT end-to-end. JWT được kiểm tra riêng bởi `JwtAuthenticationFilterTest`; `BackendApplicationTests` xác minh role mapping `user_roles` trên SQL Server. Test Mockito chỉ chứng minh logic service với repository mock, không được xem là DB integration.

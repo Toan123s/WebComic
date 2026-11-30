@@ -5,7 +5,12 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { AuthSession, LoginRequest, RegisterRequest } from '../types/auth'
+import type {
+  AuthSession,
+  ChangePasswordRequest,
+  LoginRequest,
+  RegisterRequest,
+} from '../types/auth'
 import { AuthContext, type AuthContextValue } from './auth-context'
 import { authApi } from '../services/api/authApi'
 import {
@@ -22,17 +27,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (request: LoginRequest) => {
     const newSession = await authApi.login(request)
     writeSession(newSession)
+    return newSession
+  }, [])
+
+  const changePassword = useCallback(async (request: ChangePasswordRequest) => {
+    const updatedSession = await authApi.changePassword(request)
+    writeSession(updatedSession)
+    return updatedSession
   }, [])
 
   const register = useCallback(
     async (request: RegisterRequest) => {
       await authApi.register(request)
-      await login({
-        usernameOrEmail: request.username,
-        password: request.password,
-      })
     },
-    [login],
+    [],
   )
 
   const logout = useCallback(async () => {
@@ -51,16 +59,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (currentSession) writeSession({ ...currentSession, displayName })
   }, [])
 
+  const updateAvatarUrl = useCallback((avatarUrl: string | null) => {
+    const currentSession = readSession()
+    if (currentSession) writeSession({ ...currentSession, avatarUrl })
+  }, [])
+
   const value: AuthContextValue = useMemo(
     () => ({
       session,
       isAuthenticated: session !== null,
       login,
+      changePassword,
       register,
       logout,
       updateDisplayName,
+      updateAvatarUrl,
     }),
-    [session, login, register, logout, updateDisplayName],
+    [session, login, changePassword, register, logout, updateDisplayName, updateAvatarUrl],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

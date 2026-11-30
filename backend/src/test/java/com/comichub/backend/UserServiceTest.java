@@ -12,6 +12,7 @@ import com.comichub.repository.RoleRepository;
 import com.comichub.repository.UserRepository;
 import com.comichub.repository.UserRoleRepository;
 import com.comichub.service.UserService;
+import com.comichub.service.AccountActionService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +50,8 @@ class UserServiceTest {
     private UserRoleRepository userRoleRepository;
     @Mock
     private FollowRepository followRepository;
+    @Mock
+    private AccountActionService accountActionService;
 
     @InjectMocks
     private UserService userService;
@@ -78,6 +81,10 @@ class UserServiceTest {
         userService.createUser(new UserCreateRequest(
                 "reader", "reader@example.test", "password123", null, null, null));
 
+        org.mockito.ArgumentCaptor<User> createdUser =
+                org.mockito.ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(createdUser.capture());
+        org.junit.jupiter.api.Assertions.assertFalse(createdUser.getValue().isEmailVerified());
         verify(userRoleRepository).save(any(UserRole.class));
         verify(roleRepository).findByName("USER");
     }
@@ -158,6 +165,9 @@ class UserServiceTest {
         userService.updateCurrentUserProfile(new com.comichub.dto.user.UserUpdateRequest(
                 "reader-new", "reader-new@example.test", "Reader", null, null));
 
+        org.junit.jupiter.api.Assertions.assertFalse(reader.isEmailVerified());
+        verify(accountActionService).sendVerificationForUser(2L);
+        verify(accountActionService).notifyEmailChanged("reader@example.test");
         verify(userMapper, org.mockito.Mockito.times(2)).toResponse(reader);
         verify(userRepository).save(reader);
     }
@@ -171,6 +181,8 @@ class UserServiceTest {
         User user = new User();
         user.setId(id);
         user.setUsername(username);
+        user.setEmail(username + "@example.test");
+        user.setEmailVerified(true);
         return user;
     }
 

@@ -1,7 +1,16 @@
-/*
- * ComicHub | Phụ trách: TV2 — Frontend
- * Trách nhiệm: gọi API báo cáo.
- * Trạng thái: CHƯA TRIỂN KHAI — file hiện đang rỗng, chưa có chức năng thực thi.
- * Việc cần làm: triển khai theo API contract và kiểu dữ liệu đã thống nhất; kiểm tra loading, error, empty và success phù hợp.
- * Lưu ý: không tự bịa endpoint hoặc response; dùng API contract thực tế và xử lý lỗi từ backend.
- */
+import { apiClient } from './apiClient'
+import type { Report, ReportReason, ReportTargetType } from '../../types/social'
+
+export interface CreateReportRequest {
+  targetType: ReportTargetType
+  targetId: number
+  reason: ReportReason
+  description?: string | null
+}
+
+export const reportApi = {
+  async create(request: CreateReportRequest): Promise<Report> {
+    const { data } = await apiClient.post<Report>('/api/reports', request)
+    return data
+  },
+}

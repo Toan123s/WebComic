@@ -74,18 +74,27 @@ public class ComicService {
                 .toList();
     }
 
+    public ComicPageResponse<ComicSummaryResponse> getRecommendations(
+            Long comicId, int page, int size) {
+        validateId(comicId);
+        validatePage(page, size);
+        Page<Comic> result = comicRepository
+                .findByModerationStatusAndIsDeletedFalseAndIdNot(
+                        PUBLISHED,
+                        comicId,
+                        PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "publishedAt")
+                                .and(Sort.by(Sort.Direction.DESC, "id"))));
+        return toComicPageResponse(result);
+    }
+
     public ComicPageResponse<ComicSummaryResponse> searchPublicComics(
             String keyword,
             Integer categoryId,
             String publicationStatus,
+            String sortBy,
             int page,
             int size) {
-        if (page < 0) {
-            throw new IllegalArgumentException("page không được nhỏ hơn 0");
-        }
-        if (size < 1 || size > 100) {
-            throw new IllegalArgumentException("size phải nằm trong khoảng 1 đến 100");
-        }
+        validatePage(page, size);
         if (categoryId != null && categoryId <= 0) {
             throw new IllegalArgumentException("categoryId phải là số nguyên dương");
         }
@@ -106,12 +115,37 @@ public class ComicService {
             throw new IllegalArgumentException("publicationStatus không hợp lệ");
         }
 
+        String normalizedSortBy = sortBy == null || sortBy.isBlank()
+                ? "publishedAt"
+                : sortBy.trim();
+        if (!List.of("publishedAt", "ratingAvg", "viewCount").contains(normalizedSortBy)) {
+            throw new IllegalArgumentException("sortBy không hợp lệ");
+        }
+        Sort sort = Sort.by(Sort.Direction.DESC, normalizedSortBy);
+        if (!"publishedAt".equals(normalizedSortBy)) {
+            sort = sort.and(Sort.by(Sort.Direction.DESC, "publishedAt"));
+        }
+        sort = sort.and(Sort.by(Sort.Direction.DESC, "id"));
+
         Page<Comic> result = comicRepository.searchPublished(
                 PUBLISHED,
                 keywordPattern,
                 categoryId,
                 normalizedPublicationStatus,
-                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "publishedAt")));
+                PageRequest.of(page, size, sort));
+        return toComicPageResponse(result);
+    }
+
+    private void validatePage(int page, int size) {
+        if (page < 0) {
+            throw new IllegalArgumentException("page không được nhỏ hơn 0");
+        }
+        if (size < 1 || size > 100) {
+            throw new IllegalArgumentException("size phải nằm trong khoảng 1 đến 100");
+        }
+    }
+
+    private ComicPageResponse<ComicSummaryResponse> toComicPageResponse(Page<Comic> result) {
         return new ComicPageResponse<>(
                 result.getContent().stream().map(comicMapper::toSummaryResponse).toList(),
                 result.getNumber(),

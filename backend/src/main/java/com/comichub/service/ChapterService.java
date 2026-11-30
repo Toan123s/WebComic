@@ -45,7 +45,7 @@ public class ChapterService {
     private final ComicRepository comicRepository;
     private final UserRepository userRepository;
     private final ModerationLogRepository moderationLogRepository;
-    private final FileStorageService fileStorageService;
+    private final S3StorageService s3StorageService;
     private final NotificationService notificationService;
 
     public ChapterService(
@@ -54,37 +54,46 @@ public class ChapterService {
             ComicRepository comicRepository,
             UserRepository userRepository,
             ModerationLogRepository moderationLogRepository,
-            FileStorageService fileStorageService,
+            S3StorageService s3StorageService,
             NotificationService notificationService) {
         this.chapterRepository = chapterRepository;
         this.chapterPageRepository = chapterPageRepository;
         this.comicRepository = comicRepository;
         this.userRepository = userRepository;
         this.moderationLogRepository = moderationLogRepository;
-        this.fileStorageService = fileStorageService;
+        this.s3StorageService = s3StorageService;
         this.notificationService = notificationService;
     }
 
     public List<ChapterResponse> getChapters(Long comicId) {
         validateId(comicId, "ID truyện");
         Comic comic = findComic(comicId);
-        List<Chapter> chapters = chapterRepository
-                .findByComic_IdAndIsDeletedFalseOrderByChapterNumberAsc(comicId);
+        Authentication authentication = currentAuthentication();
 
         if (isPublicComic(comic)) {
-            if (canManage(comic, currentAuthentication())) {
-                return chapters.stream().map(this::toResponse).toList();
+            if (canManage(comic, authentication)) {
+                return chapterRepository
+                        .findByComic_IdAndIsDeletedFalseOrderByChapterNumberAsc(comicId)
+                        .stream()
+                        .map(this::toResponse)
+                        .toList();
             }
-            return chapters.stream()
-                    .filter(chapter -> PUBLISHED.equals(chapter.getStatus()))
+            return chapterRepository
+                    .findByComic_IdAndIsDeletedFalseAndStatusOrderByChapterNumberAsc(
+                            comicId, PUBLISHED)
+                    .stream()
                     .map(this::toResponse)
                     .toList();
         }
 
-        if (!canManage(comic, currentAuthentication())) {
+        if (!canManage(comic, authentication)) {
             throw new ResourceNotFoundException("Không tìm thấy truyện");
         }
-        return chapters.stream().map(this::toResponse).toList();
+        return chapterRepository
+                .findByComic_IdAndIsDeletedFalseOrderByChapterNumberAsc(comicId)
+                .stream()
+                .map(this::toResponse)
+                .toList();
     }
 
     public ChapterResponse getChapter(Long chapterId) {
@@ -362,22 +371,25 @@ public class ChapterService {
     }
 
     private void deleteFilesAfterCommit(List<ChapterPage> pages) {
-        List<String> paths = pages.stream().map(ChapterPage::getImageUrl).toList();
+        List<String> objectKeys = pages.stream().map(ChapterPage::getImageUrl).toList();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
                 if (status == STATUS_COMMITTED) {
-                    paths.forEach(ChapterService.this::deleteFileAndLogFailure);
+                    objectKeys.forEach(ChapterService.this::deleteFileAndLogFailure);
                 }
             }
         });
     }
 
-    private void deleteFileAndLogFailure(String path) {
+    private void deleteFileAndLogFailure(String objectKey) {
         try {
-            fileStorageService.delete(path);
+            s3StorageService.delete(objectKey);
         } catch (RuntimeException exception) {
-            LOGGER.error("Không thể dọn tệp chapter sau khi xóa metadata: {}", path, exception);
+            LOGGER.error(
+                    "Xóa S3 object thất bại sau transaction; dùng Object Key này để retry thủ công: {}",
+                    objectKey,
+                    exception);
         }
     }
 

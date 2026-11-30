@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { EmptyState } from '../../components/common/EmptyState'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
 import { Loading } from '../../components/common/Loading'
 import { ComicCard } from '../../components/reader/ComicCard'
 import { CoverImage } from '../../components/reader/CoverImage'
+import { ReaderAiChat } from '../../components/reader/ReaderAiChat'
 import { useAuth } from '../../hooks/useAuth'
 import { comicApi } from '../../services/api/comicApi'
 import { categoryApi } from '../../services/api/categoryApi'
@@ -20,15 +21,31 @@ export function HomePage() {
   const { isAuthenticated, session } = useAuth()
   const userId = session?.userId ?? null
   const [comics, setComics] = useState<ComicSummary[]>([])
+  const [popularComics, setPopularComics] = useState<ComicSummary[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [history, setHistory] = useState<ReadingHistory[]>([])
   const [featuredChapterState, setFeaturedChapterState] = useState<{ comicId: number; chapter: Chapter | null } | null>(null)
   const [featuredChapterErrorState, setFeaturedChapterErrorState] = useState<{ comicId: number; message: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [popularLoading, setPopularLoading] = useState(true)
+  const [popularError, setPopularError] = useState('')
+  const [categoryError, setCategoryError] = useState('')
+  const [nextComicPage, setNextComicPage] = useState(1)
+  const [nextPopularPage, setNextPopularPage] = useState(1)
+  const [hasMoreComics, setHasMoreComics] = useState(false)
+  const [hasMorePopular, setHasMorePopular] = useState(false)
+  const [loadingMoreComics, setLoadingMoreComics] = useState(false)
+  const [loadingMorePopular, setLoadingMorePopular] = useState(false)
+  const [comicLoadMoreError, setComicLoadMoreError] = useState('')
+  const [popularLoadMoreError, setPopularLoadMoreError] = useState('')
   const [historyError, setHistoryError] = useState<{ userId: number; message: string } | null>(null)
   const [historyOwnerId, setHistoryOwnerId] = useState<number | null>(null)
   const [retry, setRetry] = useState(0)
+  const latestSentinel = useRef<HTMLDivElement>(null)
+  const popularSentinel = useRef<HTMLDivElement>(null)
+  const loadingLatestRef = useRef(false)
+  const loadingPopularRef = useRef(false)
   const featured = comics[0]
   const featuredId = featured?.id
   const featuredChapter = featuredId !== undefined && featuredChapterState?.comicId === featuredId
@@ -40,11 +57,13 @@ export function HomePage() {
 
   useEffect(() => {
     let active = true
-    Promise.all([comicApi.list(), categoryApi.list()])
-      .then(([comicResults, categoryResults]) => {
+    comicApi.search({ page: 0, size: 6, sortBy: 'publishedAt' })
+      .then((result) => {
         if (!active) return
-        setComics(comicResults)
-        setCategories(categoryResults)
+        setComics(result.content)
+        setNextComicPage(result.page + 1)
+        setHasMoreComics(result.page + 1 < result.totalPages)
+        setComicLoadMoreError('')
       })
       .catch((requestError: unknown) => {
         if (active) setError(getApiErrorMessage(requestError))
@@ -55,6 +74,40 @@ export function HomePage() {
     return () => {
       active = false
     }
+  }, [retry])
+
+  useEffect(() => {
+    let active = true
+    categoryApi.list()
+      .then((items) => {
+        if (active) {
+          setCategories(items)
+          setCategoryError('')
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (active) setCategoryError(getApiErrorMessage(requestError))
+      })
+    return () => { active = false }
+  }, [retry])
+
+  useEffect(() => {
+    let active = true
+    comicApi.search({ page: 0, size: 6, sortBy: 'ratingAvg' })
+      .then((result) => {
+        if (!active) return
+        setPopularComics(result.content)
+        setNextPopularPage(result.page + 1)
+        setHasMorePopular(result.page + 1 < result.totalPages)
+        setPopularLoadMoreError('')
+      })
+      .catch((requestError: unknown) => {
+        if (active) setPopularError(getApiErrorMessage(requestError))
+      })
+      .finally(() => {
+        if (active) setPopularLoading(false)
+      })
+    return () => { active = false }
   }, [retry])
 
   useEffect(() => {
@@ -104,9 +157,77 @@ export function HomePage() {
     ? historyError.message
     : ''
 
+  const loadMoreComics = useCallback(async () => {
+    if (!hasMoreComics || loadingLatestRef.current) return
+    loadingLatestRef.current = true
+    setLoadingMoreComics(true)
+    setComicLoadMoreError('')
+    try {
+      const result = await comicApi.search({ page: nextComicPage, size: 6, sortBy: 'publishedAt' })
+      setComics((current) => {
+        const existingIds = new Set(current.map((comic) => comic.id))
+        return [...current, ...result.content.filter((comic) => !existingIds.has(comic.id))]
+      })
+      setNextComicPage(result.page + 1)
+      setHasMoreComics(result.page + 1 < result.totalPages)
+    } catch (requestError) {
+      setHasMoreComics(false)
+      setComicLoadMoreError(getApiErrorMessage(requestError))
+    } finally {
+      loadingLatestRef.current = false
+      setLoadingMoreComics(false)
+    }
+  }, [hasMoreComics, nextComicPage])
+
+  const loadMorePopular = useCallback(async () => {
+    if (!hasMorePopular || loadingPopularRef.current) return
+    loadingPopularRef.current = true
+    setLoadingMorePopular(true)
+    setPopularLoadMoreError('')
+    try {
+      const result = await comicApi.search({ page: nextPopularPage, size: 6, sortBy: 'ratingAvg' })
+      setPopularComics((current) => {
+        const existingIds = new Set(current.map((comic) => comic.id))
+        return [...current, ...result.content.filter((comic) => !existingIds.has(comic.id))]
+      })
+      setNextPopularPage(result.page + 1)
+      setHasMorePopular(result.page + 1 < result.totalPages)
+    } catch (requestError) {
+      setHasMorePopular(false)
+      setPopularLoadMoreError(getApiErrorMessage(requestError))
+    } finally {
+      loadingPopularRef.current = false
+      setLoadingMorePopular(false)
+    }
+  }, [hasMorePopular, nextPopularPage])
+
+  useEffect(() => {
+    const element = latestSentinel.current
+    if (!element || !hasMoreComics || loadingMoreComics || !('IntersectionObserver' in window)) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) void loadMoreComics()
+    }, { rootMargin: '250px' })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [hasMoreComics, loadingMoreComics, loadMoreComics])
+
+  useEffect(() => {
+    const element = popularSentinel.current
+    if (!element || !hasMorePopular || loadingMorePopular || !('IntersectionObserver' in window)) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) void loadMorePopular()
+    }, { rootMargin: '250px' })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [hasMorePopular, loadingMorePopular, loadMorePopular])
+
   const retryLoad = () => {
     setError('')
     setLoading(true)
+    setPopularError('')
+    setPopularLoading(true)
+    setPopularComics([])
+    setComics([])
     setRetry((value) => value + 1)
   }
 
@@ -159,8 +280,12 @@ export function HomePage() {
                   <Link className="section-link" to="/updates">Xem tất cả <span aria-hidden="true">→</span></Link>
                 </div>
                 <div className="comic-grid home-card-grid">
-                  {comics.slice(0, 6).map((comic) => <ComicCard comic={comic} key={comic.id} />)}
+                  {comics.map((comic) => <ComicCard comic={comic} key={comic.id} />)}
                 </div>
+                <div aria-hidden="true" ref={latestSentinel} />
+                {comicLoadMoreError ? (
+                  <p className="inline-notice" role="status">{comicLoadMoreError} <button className="text-button" onClick={() => { setHasMoreComics(true); setComicLoadMoreError('') }} type="button">Thử lại</button></p>
+                ) : loadingMoreComics ? <Loading label="Đang tải thêm truyện mới..." /> : null}
               </section>
 
               <section className="reader-section home-section">
@@ -182,36 +307,23 @@ export function HomePage() {
                     ))}
                   </div>
                 ) : (
-                  <p className="muted-copy">Chưa có thể loại nào được tạo.</p>
+                  <p className="muted-copy">{categoryError || 'Chưa có thể loại nào được tạo.'}</p>
                 )}
                 <div className="comic-grid home-card-grid popular-grid">
-                  {[...comics]
-                    .sort((left, right) => (right.ratingAvg ?? 0) - (left.ratingAvg ?? 0))
-                    .slice(0, 6)
-                    .map((comic) => <ComicCard comic={comic} key={comic.id} />)}
+                  {popularComics.map((comic) => <ComicCard comic={comic} key={comic.id} />)}
                 </div>
+                {popularLoading ? <Loading label="Đang tải truyện phổ biến..." /> : popularError ? (
+                  <p className="inline-notice" role="status">{popularError}</p>
+                ) : null}
+                <div aria-hidden="true" ref={popularSentinel} />
+                {popularLoadMoreError ? (
+                  <p className="inline-notice" role="status">{popularLoadMoreError} <button className="text-button" onClick={() => { setHasMorePopular(true); setPopularLoadMoreError('') }} type="button">Thử lại</button></p>
+                ) : loadingMorePopular ? <Loading label="Đang tải thêm truyện phổ biến..." /> : null}
               </section>
             </div>
 
             <aside className="home-sidebar">
-              <section className="home-side-card assistant-card">
-                <div className="side-card-heading">
-                  <span className="side-card-icon">✦</span>
-                  <div><strong>ComicHub AI</strong><small>Gợi ý truyện thông minh</small></div>
-                  <span className="soon-badge">Sắp có</span>
-                </div>
-                <p>Trợ lý gợi ý truyện sẽ khả dụng khi backend AI được triển khai.</p>
-                <div className="assistant-suggestions" aria-label="Gợi ý mẫu, chưa khả dụng">
-                  <span>Truyện theo sở thích</span>
-                  <span>Truyện mới hôm nay</span>
-                  <span>Review truyện</span>
-                </div>
-                <label className="assistant-input">
-                  <span className="sr-only">Hỏi ComicHub AI</span>
-                  <input disabled placeholder="Tính năng đang được phát triển" />
-                  <button aria-label="Gửi câu hỏi" disabled type="button">➤</button>
-                </label>
-              </section>
+              <ReaderAiChat />
 
               <section className="home-side-card">
                 <div className="side-card-heading">

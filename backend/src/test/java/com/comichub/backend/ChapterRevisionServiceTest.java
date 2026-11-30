@@ -16,7 +16,7 @@ import com.comichub.repository.ModerationLogRepository;
 import com.comichub.repository.UserRepository;
 import com.comichub.service.ChapterRevisionService;
 import com.comichub.service.FileStorageService;
-import org.junit.jupiter.api.io.TempDir;
+import com.comichub.service.S3StorageService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,8 +38,6 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
@@ -69,12 +67,11 @@ class ChapterRevisionServiceTest {
     private ModerationLogRepository moderationLogRepository;
     @Mock
     private FileStorageService fileStorageService;
+    @Mock
+    private S3StorageService s3StorageService;
 
     @InjectMocks
     private ChapterRevisionService chapterRevisionService;
-
-    @TempDir
-    Path uploadDirectory;
 
     private User author;
     private Comic comic;
@@ -197,12 +194,15 @@ class ChapterRevisionServiceTest {
                 chapterPageRepository,
                 userRepository,
                 moderationLogRepository,
-                new FileStorageService(uploadDirectory.toString(), DataSize.ofMegabytes(10)));
+                new FileStorageService(DataSize.ofMegabytes(10)),
+                s3StorageService);
         ChapterRevision revision = revision(31L, "DRAFT", author);
         when(revisionRepository.findWithDetailsById(31L)).thenReturn(Optional.of(revision));
         when(userRepository.findByUsername("author")).thenReturn(Optional.of(author));
         when(revisionPageRepository.findByRevision_IdOrderByPageNumberAsc(31L))
                 .thenReturn(List.of());
+        when(s3StorageService.createChapterPageKey(12L, 21L, ".png"))
+                .thenReturn("chapters/12/21/first.png", "chapters/12/21/second.png");
         doThrow(new DataIntegrityViolationException("test persistence failure"))
                 .when(revisionPageRepository).saveAllAndFlush(anyList());
         TransactionSynchronizationManager.initSynchronization();
@@ -216,10 +216,54 @@ class ChapterRevisionServiceTest {
                 : TransactionSynchronizationManager.getSynchronizations()) {
             synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
         }
-        Path chapterDirectory = uploadDirectory.resolve("chapters").resolve("12").resolve("21");
-        try (var files = Files.list(chapterDirectory)) {
-            org.junit.jupiter.api.Assertions.assertFalse(files.findAny().isPresent());
-        }
+        verify(s3StorageService).delete("chapters/12/21/first.png");
+        verify(s3StorageService).delete("chapters/12/21/second.png");
+    }
+
+    @Test
+    void deletingSnapshotPageDoesNotDeleteSharedPublishedObject() {
+        ChapterRevision revision = revision(31L, "DRAFT", author);
+        ChapterRevisionPage page = revisionPage(
+                41L, revision, 1, "chapters/12/21/shared.png");
+        page.setUploadedForRevision(false);
+        when(revisionRepository.findWithDetailsById(31L))
+                .thenReturn(Optional.of(revision));
+        when(userRepository.findByUsername("author")).thenReturn(Optional.of(author));
+        when(revisionPageRepository.findWithDetailsById(41L))
+                .thenReturn(Optional.of(page));
+        when(revisionPageRepository.findByRevision_IdOrderByPageNumberAsc(31L))
+                .thenReturn(List.of(page));
+        TransactionSynchronizationManager.initSynchronization();
+
+        chapterRevisionService.deleteDraftPage(41L);
+        completeTransaction(TransactionSynchronization.STATUS_COMMITTED);
+
+        verify(s3StorageService, never()).delete(any());
+    }
+
+    @Test
+    void deletingRevisionRemovesOnlyImagesUploadedForThatRevisionAfterCommit() {
+        ChapterRevision revision = revision(31L, "DRAFT", author);
+        ChapterRevisionPage snapshot = revisionPage(
+                41L, revision, 1, "chapters/12/21/shared.png");
+        snapshot.setUploadedForRevision(false);
+        ChapterRevisionPage uploaded = revisionPage(
+                42L, revision, 2, "chapters/12/21/revision-only.png");
+        uploaded.setUploadedForRevision(true);
+        when(revisionRepository.findWithDetailsById(31L))
+                .thenReturn(Optional.of(revision));
+        when(userRepository.findByUsername("author")).thenReturn(Optional.of(author));
+        when(revisionPageRepository.findByRevision_IdOrderByPageNumberAsc(31L))
+                .thenReturn(List.of(snapshot, uploaded));
+        TransactionSynchronizationManager.initSynchronization();
+
+        chapterRevisionService.deleteDraft(31L);
+
+        verify(s3StorageService, never()).delete(any());
+        completeTransaction(TransactionSynchronization.STATUS_COMMITTED);
+
+        verify(s3StorageService).delete("chapters/12/21/revision-only.png");
+        verify(s3StorageService, never()).delete("chapters/12/21/shared.png");
     }
 
     private void setOwnerStubs() {
@@ -278,5 +322,12 @@ class ChapterRevisionServiceTest {
                         username,
                         "token",
                         List.of(new SimpleGrantedAuthority("ROLE_" + role))));
+    }
+
+    private void completeTransaction(int status) {
+        for (TransactionSynchronization synchronization
+                : TransactionSynchronizationManager.getSynchronizations()) {
+            synchronization.afterCompletion(status);
+        }
     }
 }

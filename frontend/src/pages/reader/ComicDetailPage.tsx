@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { EmptyState } from '../../components/common/EmptyState'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
 import { Loading } from '../../components/common/Loading'
 import { CoverImage } from '../../components/reader/CoverImage'
+import { ComicSocialPanel } from '../../components/reader/ComicSocialPanel'
 import { useAuth } from '../../hooks/useAuth'
 import { bookmarkApi } from '../../services/api/bookmarkApi'
 import { chapterApi } from '../../services/api/chapterApi'
@@ -30,28 +31,43 @@ export function ComicDetailPage() {
   const [chapters, setChapters] = useState<Chapter[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [recommendations, setRecommendations] = useState<ComicSummary[]>([])
+  const [recommendationsOwnerId, setRecommendationsOwnerId] = useState<number | null>(null)
   const [recommendationError, setRecommendationError] = useState('')
+  const [recommendationLoadMoreError, setRecommendationLoadMoreError] = useState('')
+  const [recommendationNextPage, setRecommendationNextPage] = useState(1)
+  const [recommendationsHaveMore, setRecommendationsHaveMore] = useState(false)
+  const [loadingMoreRecommendations, setLoadingMoreRecommendations] = useState(false)
+  const recommendationSentinel = useRef<HTMLDivElement>(null)
+  const loadingRecommendationsRef = useRef(false)
   const [bookmarkState, setBookmarkState] = useState<{
     comicId: number
     userId: number
     bookmark: Bookmark
   } | null>(null)
   const [loadedId, setLoadedId] = useState<number | null>(null)
+  const [chaptersLoadedId, setChaptersLoadedId] = useState<number | null>(null)
+  const [categoriesLoadedId, setCategoriesLoadedId] = useState<number | null>(null)
   const [error, setError] = useState('')
+  const [chapterError, setChapterError] = useState('')
   const [bookmarkError, setBookmarkError] = useState('')
   const [categoryError, setCategoryError] = useState('')
   const [bookmarkBusy, setBookmarkBusy] = useState(false)
   const loading = validId && loadedId !== comicId
+  const chaptersLoading = validId && chaptersLoadedId !== comicId
+  const currentChapters = useMemo(
+    () => chaptersLoadedId === comicId ? chapters : [],
+    [chaptersLoadedId, comicId, chapters],
+  )
+  const currentCategories = categoriesLoadedId === comicId ? categories : []
 
   useEffect(() => {
     let active = true
     if (!validId) return () => { active = false }
 
-    Promise.all([comicApi.getById(comicId), chapterApi.listByComic(comicId)])
-      .then(([comicData, chapterData]) => {
+    comicApi.getById(comicId)
+      .then((comicData) => {
         if (!active) return
         setComic(comicData)
-        setChapters(chapterData.filter((chapter) => chapter.status === 'PUBLISHED'))
         setError('')
         setLoadedId(comicId)
       })
@@ -62,12 +78,33 @@ export function ComicDetailPage() {
         }
       })
 
-    comicApi.getCategories(comicId)
-      .then((items) => {
-        if (active) setCategories(items)
+    chapterApi.listByComic(comicId)
+      .then((chapterData) => {
+        if (!active) return
+        setChapters(chapterData.filter((chapter) => chapter.status === 'PUBLISHED'))
+        setChapterError('')
+        setChaptersLoadedId(comicId)
       })
       .catch((requestError: unknown) => {
-        if (active) setCategoryError(getApiErrorMessage(requestError))
+        if (active) {
+          setChapterError(getApiErrorMessage(requestError))
+          setChaptersLoadedId(comicId)
+        }
+      })
+
+    comicApi.getCategories(comicId)
+      .then((items) => {
+        if (active) {
+          setCategories(items)
+          setCategoryError('')
+          setCategoriesLoadedId(comicId)
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          setCategoryError(getApiErrorMessage(requestError))
+          setCategoriesLoadedId(comicId)
+        }
       })
 
     return () => { active = false }
@@ -75,18 +112,65 @@ export function ComicDetailPage() {
 
   useEffect(() => {
     let active = true
-    comicApi.list()
-      .then((items) => {
+    if (!validId) return () => { active = false }
+    comicApi.getRecommendations(comicId, 0, 6)
+      .then((result) => {
         if (active) {
-          setRecommendations(items.filter((item) => item.id !== comicId).slice(0, 5))
+          setRecommendations(result.content)
+          setRecommendationsOwnerId(comicId)
+          setRecommendationNextPage(result.page + 1)
+          setRecommendationsHaveMore(result.page + 1 < result.totalPages)
+          setRecommendationLoadMoreError('')
           setRecommendationError('')
         }
       })
-      .catch(() => {
-        if (active) setRecommendationError('Không tải được danh sách truyện gợi ý.')
+      .catch((requestError: unknown) => {
+        if (active) setRecommendationError(getApiErrorMessage(requestError))
       })
     return () => { active = false }
-  }, [comicId])
+  }, [comicId, validId])
+
+  const loadMoreRecommendations = useCallback(async () => {
+    if (
+      !validId
+      || recommendationsOwnerId !== comicId
+      || !recommendationsHaveMore
+      || loadingRecommendationsRef.current
+    ) return
+    loadingRecommendationsRef.current = true
+    setLoadingMoreRecommendations(true)
+    setRecommendationLoadMoreError('')
+    try {
+      const result = await comicApi.getRecommendations(comicId, recommendationNextPage, 6)
+      setRecommendations((current) => {
+        const existingIds = new Set(current.map((item) => item.id))
+        return [...current, ...result.content.filter((item) => !existingIds.has(item.id))]
+      })
+      setRecommendationNextPage(result.page + 1)
+      setRecommendationsHaveMore(result.page + 1 < result.totalPages)
+    } catch (requestError) {
+      setRecommendationsHaveMore(false)
+      setRecommendationLoadMoreError(getApiErrorMessage(requestError))
+    } finally {
+      loadingRecommendationsRef.current = false
+      setLoadingMoreRecommendations(false)
+    }
+  }, [comicId, recommendationNextPage, recommendationsHaveMore, recommendationsOwnerId, validId])
+
+  useEffect(() => {
+    const element = recommendationSentinel.current
+    if (
+      !element
+      || !recommendationsHaveMore
+      || loadingMoreRecommendations
+      || !('IntersectionObserver' in window)
+    ) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) void loadMoreRecommendations()
+    }, { rootMargin: '200px' })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [loadMoreRecommendations, loadingMoreRecommendations, recommendationsHaveMore])
 
   useEffect(() => {
     let active = true
@@ -114,22 +198,22 @@ export function ComicDetailPage() {
     ? bookmarkState.bookmark
     : null
   const latestChapter = useMemo(
-    () => chapters.reduce<Chapter | null>(
+    () => currentChapters.reduce<Chapter | null>(
       (latest, chapter) => !latest || chapter.chapterNumber > latest.chapterNumber ? chapter : latest,
       null,
     ),
-    [chapters],
+    [currentChapters],
   )
   const firstChapter = useMemo(
-    () => chapters.reduce<Chapter | null>(
+    () => currentChapters.reduce<Chapter | null>(
       (first, chapter) => !first || chapter.chapterNumber < first.chapterNumber ? chapter : first,
       null,
     ),
-    [chapters],
+    [currentChapters],
   )
   const orderedChapters = useMemo(
-    () => [...chapters].sort((left, right) => right.chapterNumber - left.chapterNumber),
-    [chapters],
+    () => [...currentChapters].sort((left, right) => right.chapterNumber - left.chapterNumber),
+    [currentChapters],
   )
 
   const toggleBookmark = async () => {
@@ -186,15 +270,19 @@ export function ComicDetailPage() {
                 <div><span>ĐÁNH GIÁ CỘNG ĐỒNG</span><strong>★ {comic.ratingAvg?.toFixed(1) ?? '—'} <small>({formatCount(comic.ratingCount)} đánh giá)</small></strong></div>
               </div>
               <div className="detail-badges">
-                {categories.map((category) => <span className="detail-category" key={category.id}>{category.name}</span>)}
+                {currentCategories.map((category) => <span className="detail-category" key={category.id}>{category.name}</span>)}
               </div>
-              {categoryError && <p className="field-hint">Không tải được thể loại: {categoryError}</p>}
+              {categoriesLoadedId === comicId && categoryError && (
+                <p className="field-hint">Không tải được thể loại: {categoryError}</p>
+              )}
               <p className="detail-summary">{comic.description?.trim() || 'Tác giả chưa thêm phần giới thiệu cho bộ truyện này.'}</p>
               <div className="detail-actions">
                 {latestChapter ? (
                   <Link className="button button-primary" to={`/read/${latestChapter.id}`}>Đọc chương mới nhất <span aria-hidden="true">→</span></Link>
                 ) : (
-                  <button className="button button-primary" disabled type="button">Chưa có chương công khai</button>
+                  <button className="button button-primary" disabled type="button">
+                    {chaptersLoading ? 'Đang tải chương...' : chapterError ? 'Không tải được chương' : 'Chưa có chương công khai'}
+                  </button>
                 )}
                 {firstChapter && (
                   <Link className="button button-secondary" to={`/read/${firstChapter.id}`}>Đọc từ đầu</Link>
@@ -226,9 +314,15 @@ export function ComicDetailPage() {
           <section className="chapter-list-section detail-panel">
             <div className="section-heading">
               <div><h2>Danh sách chương</h2></div>
-              <span className="chapter-count">{chapters.length} chương</span>
+              <span className="chapter-count">
+                {chaptersLoading ? 'Đang tải...' : `${currentChapters.length} chương`}
+              </span>
             </div>
-            {chapters.length ? (
+            {chaptersLoading ? (
+              <Loading label="Đang tải danh sách chương..." />
+            ) : chapterError ? (
+              <p className="form-error" role="alert">Không tải được danh sách chương: {chapterError}</p>
+            ) : currentChapters.length ? (
               <div className="chapter-list">
                 {orderedChapters.map((chapter) => (
                   <Link className="chapter-row" key={chapter.id} to={`/read/${chapter.id}`}>
@@ -245,32 +339,36 @@ export function ComicDetailPage() {
             )}
           </section>
 
-          <section className="detail-panel detail-comments">
-            <div className="section-heading"><div><h2>Bình luận độc giả</h2></div><span className="soon-badge">API sắp có</span></div>
-            <div className="comment-unavailable">
-              <span className="side-card-icon">▤</span>
-              <p>Phần bình luận sẽ mở khi backend có API bình luận. Hiện tại chưa thể gửi hoặc xem bình luận.</p>
-            </div>
-          </section>
+          <ComicSocialPanel comicId={comicId} comicTitle={comic.title} />
         </div>
 
         <aside className="comic-detail-sidebar">
           <section className="detail-side-card">
             <h2>Thông số tương tác</h2>
             <div className="detail-metric"><span>Lượt xem</span><strong>{formatCount(comic.viewCount)}</strong></div>
-            <div className="detail-metric"><span>Đánh giá</span><strong>★ {comic.ratingAvg?.toFixed(1) ?? '—'} / 10</strong></div>
+            <div className="detail-metric"><span>Đánh giá</span><strong>★ {comic.ratingAvg?.toFixed(1) ?? '—'} / 5</strong></div>
             <div className="detail-metric"><span>Số chương</span><strong>{chapters.length}</strong></div>
             <div className="detail-metric"><span>Cập nhật</span><strong>{formatDate(comic.updatedAt)}</strong></div>
-            <p className="field-hint">Điểm đánh giá được hiển thị từ dữ liệu hiện có; API gửi đánh giá chưa khả dụng.</p>
           </section>
           <section className="detail-side-card">
             <div className="section-heading"><div><h2>Truyện bạn có thể thích</h2></div></div>
-            {recommendations.length ? recommendations.map((item) => (
+            {recommendationsOwnerId !== comicId && recommendationError ? (
+              <p className="muted-copy">{recommendationError}</p>
+            ) : recommendationsOwnerId !== comicId ? (
+              <Loading label="Đang tải truyện gợi ý..." />
+            ) : recommendations.length ? recommendations.map((item) => (
               <Link className="recommendation-row" key={item.id} to={`/comics/${item.id}`}>
                 <CoverImage src={item.coverUrl} title={item.title} />
                 <span><strong>{item.title}</strong><small>★ {item.ratingAvg?.toFixed(1) ?? '—'} · {formatCount(item.viewCount)} lượt xem</small></span>
               </Link>
             )) : <p className="muted-copy">{recommendationError || 'Chưa có truyện gợi ý.'}</p>}
+            <div aria-hidden="true" ref={recommendationSentinel} />
+            {recommendationLoadMoreError ? (
+              <p className="field-hint" role="status">
+                {recommendationLoadMoreError}{' '}
+                <button className="text-button" onClick={() => { setRecommendationsHaveMore(true); setRecommendationLoadMoreError('') }} type="button">Thử lại</button>
+              </p>
+            ) : loadingMoreRecommendations ? <Loading label="Đang tải thêm truyện gợi ý..." /> : null}
           </section>
         </aside>
       </div>

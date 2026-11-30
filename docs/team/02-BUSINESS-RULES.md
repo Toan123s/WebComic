@@ -17,12 +17,21 @@
 - Refresh token được trao đổi qua JSON body. Không ghi token hoặc Authorization header vào log.
 - Đăng ký/khôi phục mật khẩu chỉ coi là có khi API, policy và test đã tồn tại.
 
+## 2.1 Gói thành viên và thanh toán
+- Đọc truyện luôn miễn phí; Reader AI cần gói tháng `READER_AI`; Creator cần gói tháng `CREATOR`, gói này bao gồm AI.
+- Gia hạn thủ công theo tháng ở phiên bản đầu; không tự động trừ tiền. Gia hạn khi còn hạn nối tiếp từ ngày hết hạn hiện tại.
+- Khi gói Reader AI hết hạn, người dùng vẫn đọc truyện bình thường nhưng AI yêu cầu gia hạn.
+- Khi gói Creator hết hạn, truyện đã xuất bản vẫn hiển thị và đọc được; quyền quản lý nội dung và quyền Creator AI bị khóa cho tới khi gia hạn.
+- VNPay là cổng thanh toán đã chọn. Chỉ kích hoạt quyền sau khi callback/IPN hợp lệ; không nhận số tiền hoặc kết quả thành công do frontend tự khai.
+- **Chưa chốt giá:** không bật checkout khi chưa cấu hình giá và merchant credentials; không tự đặt giá thay nhóm.
+
 ## 3. Role và quyền
 - Quyền thực tế căn cứ bảng `roles`, `user_roles`, seed và security config.
 - Reader, Creator Studio, Admin là khu vực UI, không xác định số role DB.
 - Public đọc nội dung công khai; creator quản lý nội dung của mình; admin/moderator chỉ thao tác trong phạm vi được cấp.
 - Không tin role/user ID do client gửi; lấy principal từ security context và kiểm tra ownership.
 - User không tự nâng role qua profile API.
+- `AUTHOR` chỉ là quyền hiệu lực khi gói Creator còn hạn; hết hạn không xóa role lưu trữ nhưng backend không cấp authority cho Creator. `READER_AI` hoặc `CREATOR` còn hạn mới được gọi API AI.
 
 ## 4. Comic và category
 - Public chỉ xem comic được phép công khai.
@@ -42,13 +51,13 @@
 - AUTHOR upload một hoặc nhiều ảnh theo đúng thứ tự danh sách gửi lên; backend tự cấp `page_number` liên tiếp.
 - Chỉ chapter `DRAFT` hoặc `REJECTED` được sửa metadata, thêm hoặc xóa trang.
 - Chỉ được gửi duyệt khi comic đã `PUBLISHED` và chapter có ít nhất một trang. Comic/chapter chuyển `DRAFT/REJECTED → PENDING`; MODERATOR duyệt thành `APPROVED` hoặc từ chối thành `REJECTED` kèm lý do. Chỉ ADMIN được chuyển `APPROVED → PUBLISHED`; AUTHOR không được publish trực tiếp.
-- Public chỉ đọc chapter có trạng thái `PUBLISHED` thuộc comic `PUBLISHED`; ảnh trang cũng kiểm tra quyền qua API, không expose đường dẫn file local trực tiếp.
+- Public chỉ đọc chapter có trạng thái `PUBLISHED` thuộc comic `PUBLISHED`; ảnh trang cũng kiểm tra quyền qua API trước khi redirect tới URL S3 có thời hạn, không expose đường dẫn lưu trữ trực tiếp.
 - AUTHOR xóa cứng chapter `DRAFT/REJECTED` cùng metadata và file; chapter `PUBLISHED` được ẩn mềm và giữ file. Không cho xóa chapter `PENDING`.
 - Chapter đã `PUBLISHED` không sửa trực tiếp. AUTHOR tạo revision DRAFT gồm snapshot metadata và danh sách trang, có thể sửa metadata/thêm/xóa trang trước khi gửi duyệt. Mỗi chapter chỉ có một revision DRAFT/PENDING tại một thời điểm.
 - Khi revision đang chờ duyệt, bản chapter/trang hiện tại tiếp tục public. MODERATOR/ADMIN duyệt thì áp dụng snapshot trong cùng transaction; từ chối yêu cầu lý do và giữ nguyên bản public cũ. Tác giả không tự duyệt/từ chối revision của mình.
 - Revision chapter và các trang snapshot có bảng riêng; `comic_revisions` chỉ lưu title/description/cover/publication status của Comic, không lưu dữ liệu chapter hay ảnh trang.
-- Ảnh lưu trên ổ đĩa server trong `app.upload.dir`, tên file do server tạo; chấp nhận JPEG/PNG/WebP theo giới hạn upload cấu hình.
-- Khi transaction DB upload thất bại, file mới phải được dọn; khi xóa metadata thành công, file liên quan được dọn sau commit.
+- Ảnh được kiểm tra ở backend rồi lưu trong S3 bucket private bằng Object Key do server tạo; SQL Server chỉ lưu Object Key và metadata, không lưu binary hoặc presigned URL.
+- Khi transaction DB upload thất bại, object mới phải được dọn; khi xóa metadata thành công, object liên quan được xóa sau commit. Snapshot revision dùng chung ảnh chapter không được xóa nhầm.
 
 ## 6. Comment, bookmark, follow, history, rating
 - Comment phải hợp lệ và theo policy đăng nhập.
@@ -88,7 +97,7 @@
 ## 9. Upload và quy tắc còn mở
 - Xác minh quyền; kiểm tra loại, kích thước, tên và đường dẫn file.
 - Không cho truy cập tùy ý file ngoài thư mục quản lý.
-- Upload chapter hiện dùng local filesystem; chuyển object storage/cloud là công việc giai đoạn sau.
+- AWS credentials chỉ lấy từ biến môi trường/profile/IAM role; không commit secrets hoặc bật public access cho bucket.
 - Không commit `.env`, credentials, token thật hoặc file riêng tư.
 - Ghi vấn đề còn mở vào `06-DECISIONS-LOG.md`, chốt phương án rồi cập nhật tài liệu/test.
 

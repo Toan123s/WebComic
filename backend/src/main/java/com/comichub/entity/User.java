@@ -61,6 +61,9 @@ public class User {
     @Column(name = "status", nullable = false, length = 20)
     private String status = "ACTIVE";
 
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified = true;
+
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
 

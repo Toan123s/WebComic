@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
 import { Loading } from '../../components/common/Loading'
@@ -8,18 +8,27 @@ import { getApiErrorMessage } from '../../services/api/apiClient'
 import { readingHistoryApi } from '../../services/api/readingHistoryApi'
 import { userApi } from '../../services/api/userApi'
 import type { UserProfile } from '../../types/auth'
-import { formatDate } from '../../utils/media'
+import { formatDate, resolveMediaUrl } from '../../utils/media'
 
 export function ReaderProfilePage() {
-  const { session, updateDisplayName } = useAuth()
+  const { session, changePassword, updateAvatarUrl, updateDisplayName } = useAuth()
+  const avatarInput = useRef<HTMLInputElement>(null)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [displayName, setDisplayName] = useState('')
   const [avatarUrl, setAvatarUrl] = useState('')
+  const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [bio, setBio] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [savingPassword, setSavingPassword] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [passwordError, setPasswordError] = useState('')
+  const [passwordSuccess, setPasswordSuccess] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [libraryCounts, setLibraryCounts] = useState<{ bookmarks: number; history: number } | null>(null)
   const [libraryStatsError, setLibraryStatsError] = useState('')
 
@@ -66,16 +75,76 @@ export function ReaderProfilePage() {
         username: profile.username,
         email: profile.email,
         displayName,
-        avatarUrl,
+        avatarUrl: null,
         bio,
       })
       setProfile(updated)
       updateDisplayName(updated.displayName)
+      updateAvatarUrl(updated.avatarUrl)
       setSuccess('Thông tin hồ sơ đã được cập nhật.')
     } catch (requestError) {
       setError(getApiErrorMessage(requestError))
     } finally {
       setSaving(false)
+    }
+  }
+
+  const uploadAvatar = async () => {
+    if (!avatarFile) return
+    setUploadingAvatar(true)
+    setError('')
+    setSuccess('')
+    try {
+      const updated = await userApi.uploadAvatar(avatarFile)
+      setProfile(updated)
+      setAvatarUrl(updated.avatarUrl ?? '')
+      updateAvatarUrl(updated.avatarUrl)
+      setAvatarFile(null)
+      if (avatarInput.current) avatarInput.current.value = ''
+      setSuccess('Ảnh đại diện đã được cập nhật.')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError))
+    } finally {
+      setUploadingAvatar(false)
+    }
+  }
+
+  const removeAvatar = async () => {
+    setUploadingAvatar(true)
+    setError('')
+    setSuccess('')
+    try {
+      await userApi.removeAvatar()
+      setAvatarUrl('')
+      setProfile((current) => current && { ...current, avatarUrl: null })
+      updateAvatarUrl(null)
+      setSuccess('Đã xóa ảnh đại diện.')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError))
+    } finally {
+      setUploadingAvatar(false)
+    }
+  }
+
+  const savePassword = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setPasswordError('')
+    setPasswordSuccess('')
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Mật khẩu mới nhập lại chưa khớp.')
+      return
+    }
+    setSavingPassword(true)
+    try {
+      await changePassword({ currentPassword, newPassword })
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      setPasswordSuccess('Đổi mật khẩu thành công. Refresh token của các phiên cũ đã bị thu hồi.')
+    } catch (requestError) {
+      setPasswordError(getApiErrorMessage(requestError))
+    } finally {
+      setSavingPassword(false)
     }
   }
 
@@ -89,7 +158,13 @@ export function ReaderProfilePage() {
     <main className="reader-content profile-page">
       <div className="profile-header-card">
         <div className="profile-avatar">
-          {avatarUrl ? <img alt="" onError={(event) => { event.currentTarget.hidden = true }} src={avatarUrl} /> : null}
+          {avatarUrl && (
+            <img
+              alt=""
+              onError={(event) => { event.currentTarget.hidden = true }}
+              src={resolveMediaUrl(avatarUrl) ?? undefined}
+            />
+          )}
           <span>{(displayName || profile.username).slice(0, 1).toUpperCase()}</span>
         </div>
         <div className="profile-header-copy">
@@ -108,7 +183,7 @@ export function ReaderProfilePage() {
       <nav aria-label="Điều hướng hồ sơ" className="profile-tabs">
         <a aria-current="page" className="is-selected" href="#profile-info">Thông tin cá nhân</a>
         <Link to="/reader/bookmarks">Truyện yêu thích</Link>
-        <Link to="/reader/following">Truyện theo dõi <small>API sắp có</small></Link>
+        <Link to="/reader/following">Truyện theo dõi</Link>
         <Link to="/reader/history">Lịch sử đọc</Link>
       </nav>
 
@@ -125,10 +200,38 @@ export function ReaderProfilePage() {
               Tên hiển thị
               <input maxLength={100} onChange={(event) => setDisplayName(event.target.value)} value={displayName} />
             </label>
-            <label>
-              Ảnh đại diện URL
-              <input maxLength={500} onChange={(event) => setAvatarUrl(event.target.value)} placeholder="https://..." value={avatarUrl} />
-            </label>
+            <div className="profile-avatar-upload">
+              <label htmlFor="reader-avatar-file">Ảnh đại diện</label>
+              <input
+                accept="image/jpeg,image/png,image/webp"
+                disabled={uploadingAvatar}
+                id="reader-avatar-file"
+                onChange={(event) => setAvatarFile(event.target.files?.[0] ?? null)}
+                ref={avatarInput}
+                type="file"
+              />
+              <small>JPEG, PNG hoặc WebP; tối đa 10 MB.</small>
+              <div>
+                <button
+                  className="button button-secondary"
+                  disabled={!avatarFile || uploadingAvatar}
+                  onClick={() => void uploadAvatar()}
+                  type="button"
+                >
+                  {uploadingAvatar ? 'Đang tải ảnh...' : 'Tải ảnh lên'}
+                </button>
+                {avatarUrl && (
+                  <button
+                    className="text-button"
+                    disabled={uploadingAvatar}
+                    onClick={() => void removeAvatar()}
+                    type="button"
+                  >
+                    Xóa ảnh
+                  </button>
+                )}
+              </div>
+            </div>
             <label>
               Giới thiệu
               <textarea maxLength={500} onChange={(event) => setBio(event.target.value)} rows={4} value={bio} />
@@ -146,10 +249,49 @@ export function ReaderProfilePage() {
 
         <aside className="profile-side-panels">
           <section className="profile-card profile-password-card">
-            <div className="section-heading"><div><h2>Đổi mật khẩu</h2></div><span className="soon-badge">Sắp có</span></div>
-            <p className="muted-copy">API đổi mật khẩu chưa được triển khai. Thông tin đăng nhập hiện tại vẫn được bảo vệ.</p>
-            <label>Mật khẩu hiện tại<input disabled placeholder="Chưa khả dụng" type="password" /></label>
-            <button className="button button-secondary button-full" disabled type="button">Cập nhật mật khẩu</button>
+            <div className="section-heading"><div><h2>Đổi mật khẩu</h2></div></div>
+            <p className="muted-copy">Nhập mật khẩu hiện tại để bảo vệ tài khoản của bạn.</p>
+            {passwordError && <p className="form-error" role="alert">{passwordError}</p>}
+            {passwordSuccess && <p className="form-success" role="status">{passwordSuccess}</p>}
+            <form className="profile-form" onSubmit={(event) => void savePassword(event)}>
+              <label>
+                Mật khẩu hiện tại
+                <input
+                  autoComplete="current-password"
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  required
+                  type="password"
+                  value={currentPassword}
+                />
+              </label>
+              <label>
+                Mật khẩu mới
+                <input
+                  autoComplete="new-password"
+                  minLength={8}
+                  maxLength={72}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  required
+                  type="password"
+                  value={newPassword}
+                />
+              </label>
+              <label>
+                Nhập lại mật khẩu mới
+                <input
+                  autoComplete="new-password"
+                  minLength={8}
+                  maxLength={72}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  required
+                  type="password"
+                  value={confirmPassword}
+                />
+              </label>
+              <button className="button button-secondary button-full" disabled={savingPassword} type="submit">
+                {savingPassword ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
+              </button>
+            </form>
           </section>
           <section className="profile-card profile-privacy-card">
             <div className="section-heading"><div><h2>Cài đặt &amp; quyền riêng tư</h2></div></div>

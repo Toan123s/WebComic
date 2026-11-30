@@ -11,9 +11,9 @@ export function AuthShowcase({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true
-    comicApi.list()
-      .then((comics) => {
-        if (active) setFeatured(comics[0] ?? null)
+    comicApi.search({ page: 0, size: 1, sortBy: 'publishedAt' })
+      .then((result) => {
+        if (active) setFeatured(result.content[0] ?? null)
       })
       .catch((error: unknown) => {
         if (active) {

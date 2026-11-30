@@ -7,6 +7,8 @@ export interface AuthSession {
   userId: number
   username: string
   displayName: string | null
+  avatarUrl?: string | null
+  roles: string[]
 }
 
 export interface UserProfile {
@@ -25,6 +27,11 @@ export interface UserProfile {
 export interface LoginRequest {
   usernameOrEmail: string
   password: string
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string
+  newPassword: string
 }
 
 export interface RegisterRequest {

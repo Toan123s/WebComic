@@ -53,10 +53,11 @@ public class ComicController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Integer categoryId,
             @RequestParam(required = false) String publicationStatus,
+            @RequestParam(defaultValue = "publishedAt") String sortBy,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(comicService.searchPublicComics(
-                keyword, categoryId, publicationStatus, page, size));
+                keyword, categoryId, publicationStatus, sortBy, page, size));
     }
 
     @GetMapping("/mine")
@@ -68,6 +69,14 @@ public class ComicController {
     @GetMapping("/{id}")
     public ResponseEntity<ComicResponse> getComicById(@PathVariable Long id) {
         return ResponseEntity.ok(comicService.getComicById(id));
+    }
+
+    @GetMapping("/{id}/recommendations")
+    public ResponseEntity<ComicPageResponse<ComicSummaryResponse>> getRecommendations(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "6") int size) {
+        return ResponseEntity.ok(comicService.getRecommendations(id, page, size));
     }
 
     @GetMapping("/{id}/revisions")

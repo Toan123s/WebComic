@@ -15,7 +15,7 @@ public class CorsConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
-            @Value("${app.cors.allowed-origin-patterns:http://localhost:[*],http://127.0.0.1:[*]}")
+            @Value("${app.cors.allowed-origin-patterns:${app.cors.allowed-origins:http://localhost:[*],http://127.0.0.1:[*]}}")
             String allowedOriginPatterns) {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOriginPatterns(Arrays.stream(allowedOriginPatterns.split(","))

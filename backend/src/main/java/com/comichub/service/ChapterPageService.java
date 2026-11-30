@@ -13,7 +13,6 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -27,14 +26,17 @@ public class ChapterPageService {
     private final ChapterService chapterService;
     private final ChapterPageRepository chapterPageRepository;
     private final FileStorageService fileStorageService;
+    private final S3StorageService s3StorageService;
 
     public ChapterPageService(
             ChapterService chapterService,
             ChapterPageRepository chapterPageRepository,
-            FileStorageService fileStorageService) {
+            FileStorageService fileStorageService,
+            S3StorageService s3StorageService) {
         this.chapterService = chapterService;
         this.chapterPageRepository = chapterPageRepository;
         this.fileStorageService = fileStorageService;
+        this.s3StorageService = s3StorageService;
     }
 
     public List<ChapterPageResponse> getPages(Long chapterId) {
@@ -58,22 +60,25 @@ public class ChapterPageService {
                 .map(ChapterPage::getPageNumber)
                 .max(Comparator.naturalOrder())
                 .orElse(0) + 1;
-        List<String> uploadedPaths = new ArrayList<>();
-        deleteUploadsOnRollback(uploadedPaths);
+        List<String> uploadedKeys = new ArrayList<>();
+        deleteUploadsOnRollback(uploadedKeys);
         List<ChapterPage> newPages = new ArrayList<>();
 
         for (int index = 0; index < files.size(); index++) {
-            FileStorageService.StoredImage stored = fileStorageService.storeChapterPage(
-                    files.get(index), chapter.getComic().getId(), chapter.getId());
-            uploadedPaths.add(stored.relativePath());
+            FileStorageService.ValidatedImage image =
+                    fileStorageService.validate(files.get(index));
+            String objectKey = s3StorageService.createChapterPageKey(
+                    chapter.getComic().getId(), chapter.getId(), image.extension());
+            uploadedKeys.add(objectKey);
+            s3StorageService.upload(objectKey, image);
 
             ChapterPage page = new ChapterPage();
             page.setChapter(chapter);
             page.setPageNumber(nextPageNumber + index);
-            page.setImageUrl(stored.relativePath());
-            page.setWidth(stored.width());
-            page.setHeight(stored.height());
-            page.setFileSize(stored.fileSize());
+            page.setImageUrl(objectKey);
+            page.setWidth(image.width());
+            page.setHeight(image.height());
+            page.setFileSize(image.fileSize());
             newPages.add(page);
         }
 
@@ -82,11 +87,10 @@ public class ChapterPageService {
         return savedPages.stream().map(this::toResponse).toList();
     }
 
-    public ImageFile getImage(Long pageId) {
+    public String getImageUrl(Long pageId) {
         ChapterPage page = findPage(pageId);
         chapterService.getAccessibleChapter(page.getChapter().getId());
-        Path path = fileStorageService.resolveStoredFile(page.getImageUrl());
-        return new ImageFile(path, fileStorageService.contentType(page.getImageUrl()));
+        return s3StorageService.createPresignedGetUrl(page.getImageUrl());
     }
 
     @Transactional
@@ -100,13 +104,13 @@ public class ChapterPageService {
         List<ChapterPage> remaining = new ArrayList<>(
                 chapterPageRepository.findByChapter_IdOrderByPageNumberAsc(chapter.getId()));
         remaining.removeIf(item -> Objects.equals(item.getId(), pageId));
-        String oldFile = page.getImageUrl();
+        String oldObjectKey = page.getImageUrl();
 
         chapterPageRepository.delete(page);
         chapterPageRepository.flush();
         renumberPages(remaining);
         chapter.setPageCount(remaining.size());
-        deleteFileAfterCommit(oldFile);
+        deleteFileAfterCommit(oldObjectKey);
     }
 
     private void renumberPages(List<ChapterPage> pages) {
@@ -146,37 +150,37 @@ public class ChapterPageService {
                 page.getFileSize());
     }
 
-    private void deleteUploadsOnRollback(List<String> paths) {
+    private void deleteUploadsOnRollback(List<String> objectKeys) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
                 if (status != STATUS_COMMITTED) {
-                    paths.forEach(ChapterPageService.this::deleteFileAndLogFailure);
+                    objectKeys.forEach(ChapterPageService.this::deleteFileAndLogFailure);
                 }
             }
         });
     }
 
-    private void deleteFileAfterCommit(String path) {
+    private void deleteFileAfterCommit(String objectKey) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
                 if (status == STATUS_COMMITTED) {
-                    deleteFileAndLogFailure(path);
+                    deleteFileAndLogFailure(objectKey);
                 }
             }
         });
     }
 
-    private void deleteFileAndLogFailure(String path) {
+    private void deleteFileAndLogFailure(String objectKey) {
         try {
-            fileStorageService.delete(path);
+            s3StorageService.delete(objectKey);
         } catch (RuntimeException exception) {
-            LOGGER.error("Không thể dọn tệp trang truyện: {}", path, exception);
+            LOGGER.error(
+                    "Xóa S3 object thất bại sau transaction; dùng Object Key này để retry thủ công: {}",
+                    objectKey,
+                    exception);
         }
-    }
-
-    public record ImageFile(Path path, String contentType) {
     }
 }
 

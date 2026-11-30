@@ -26,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -141,6 +142,28 @@ class ComicServiceTest {
                 () -> comicService.updateComic(
                         12L, new ComicUpdateRequest("Not mine", null, null, null)));
         verify(comicRepository, never()).save(any(Comic.class));
+    }
+
+    @Test
+    void recommendationsFetchAPageOfOtherPublishedComics() {
+        List<Comic> recommendations = java.util.stream.IntStream.range(0, 6)
+                .mapToObj(index -> new Comic())
+                .toList();
+        when(comicRepository.findByModerationStatusAndIsDeletedFalseAndIdNot(
+                eq("PUBLISHED"), eq(12L), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(
+                        recommendations,
+                        PageRequest.of(0, 6, Sort.by(Sort.Direction.DESC, "publishedAt")),
+                        7));
+
+        var result = comicService.getRecommendations(12L, 0, 6);
+
+        assertEquals(6, result.content().size());
+        assertEquals(7, result.totalElements());
+        assertEquals(2, result.totalPages());
+        verify(comicRepository).findByModerationStatusAndIsDeletedFalseAndIdNot(
+                eq("PUBLISHED"), eq(12L), any(Pageable.class));
+        verify(comicMapper, times(6)).toSummaryResponse(any(Comic.class));
     }
 
     @Test
@@ -378,19 +401,56 @@ class ComicServiceTest {
                 .thenReturn(new PageImpl<>(List.of(comic), PageRequest.of(0, 10), 1));
         when(comicMapper.toSummaryResponse(comic)).thenReturn(summary);
 
-        var result = comicService.searchPublicComics(" Dragon ", 4, "ongoing", 0, 10);
+        var result = comicService.searchPublicComics(" Dragon ", 4, "ongoing", "ratingAvg", 0, 10);
 
         assertEquals(List.of(summary), result.content());
         assertEquals(0, result.page());
         assertEquals(10, result.size());
         assertEquals(1, result.totalElements());
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(comicRepository).searchPublished(
+                eq("PUBLISHED"), eq("%dragon%"), eq(4), eq("ONGOING"), pageable.capture());
+        assertEquals("ratingAvg", pageable.getValue().getSort().getOrderFor("ratingAvg").getProperty());
+        assertEquals("publishedAt", pageable.getValue().getSort().getOrderFor("publishedAt").getProperty());
     }
 
     @Test
     void publicComicSearchRejectsInvalidPageSize() {
         assertThrows(IllegalArgumentException.class,
-                () -> comicService.searchPublicComics(null, null, null, 0, 101));
+                () -> comicService.searchPublicComics(null, null, null, "publishedAt", 0, 101));
         verify(comicRepository, never()).searchPublished(
                 anyString(), isNull(), isNull(), isNull(), any(Pageable.class));
+    }
+
+    @Test
+    void publicComicSearchRejectsUnsupportedSort() {
+        assertThrows(IllegalArgumentException.class,
+                () -> comicService.searchPublicComics(null, null, null, "title", 0, 10));
+        verify(comicRepository, never()).searchPublished(
+                anyString(), isNull(), isNull(), isNull(), any(Pageable.class));
+    }
+
+    @Test
+    void recommendationsReturnRequestedPage() {
+        Comic comic = new Comic();
+        ComicSummaryResponse summary = new ComicSummaryResponse(
+                13L, "Rain Map", "rain-map", null, "Author", "ONGOING",
+                java.math.BigDecimal.ZERO, 0, 0L);
+        when(comicRepository.findByModerationStatusAndIsDeletedFalseAndIdNot(
+                eq("PUBLISHED"), eq(12L), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(
+                        List.of(comic),
+                        PageRequest.of(1, 6, Sort.by(Sort.Direction.DESC, "publishedAt")),
+                        7));
+        when(comicMapper.toSummaryResponse(comic)).thenReturn(summary);
+
+        var result = comicService.getRecommendations(12L, 1, 6);
+
+        assertEquals(List.of(summary), result.content());
+        assertEquals(1, result.page());
+        assertEquals(6, result.size());
+        assertEquals(7, result.totalElements());
+        verify(comicRepository).findByModerationStatusAndIsDeletedFalseAndIdNot(
+                eq("PUBLISHED"), eq(12L), any(Pageable.class));
     }
 }

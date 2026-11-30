@@ -3,9 +3,11 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { AuthShowcase } from '../../components/reader/AuthShowcase'
 import { useAuth } from '../../hooks/useAuth'
 import { getApiErrorMessage } from '../../services/api/apiClient'
+import { getPostLoginPath, getRoleHomePath } from '../../utils/authRoutes'
+import { SocialLoginButtons } from '../../components/auth/SocialLoginButtons'
 
 export function LoginPage() {
-  const { isAuthenticated, login } = useAuth()
+  const { isAuthenticated, login, session } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const [usernameOrEmail, setUsernameOrEmail] = useState('')
@@ -14,16 +16,18 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  if (isAuthenticated) return <Navigate replace to="/" />
+  if (isAuthenticated) {
+    return <Navigate replace to={getRoleHomePath(session?.roles ?? [])} />
+  }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError('')
     setSubmitting(true)
     try {
-      await login({ usernameOrEmail: usernameOrEmail.trim(), password })
+      const newSession = await login({ usernameOrEmail: usernameOrEmail.trim(), password })
       const state = location.state as { from?: { pathname?: string } } | null
-      navigate(state?.from?.pathname ?? '/', { replace: true })
+      navigate(getPostLoginPath(newSession, state?.from?.pathname), { replace: true })
     } catch (requestError) {
       setError(getApiErrorMessage(requestError))
     } finally {
@@ -68,17 +72,14 @@ export function LoginPage() {
             <label className="auth-checkbox" title="Tùy chọn ghi nhớ đăng nhập chưa được hỗ trợ">
               <input disabled type="checkbox" /> Ghi nhớ đăng nhập
             </label>
-            <span className="auth-unavailable">Quên mật khẩu?</span>
+            <Link to="/forgot-password">Quên mật khẩu?</Link>
           </div>
           <button className="button button-primary button-full" disabled={submitting} type="submit">
             {submitting ? 'Đang đăng nhập...' : <>Đăng nhập <span aria-hidden="true">→</span></>}
           </button>
         </form>
         <div className="auth-divider"><span>HOẶC TIẾP TỤC QUA</span></div>
-        <div className="auth-social-actions">
-          <button disabled type="button">Google <small>Sắp có</small></button>
-          <button disabled type="button">Apple ID <small>Sắp có</small></button>
-        </div>
+        <SocialLoginButtons />
         <p className="auth-switch">Chưa có tài khoản? <Link to="/register">Đăng ký ngay</Link></p>
       </section>
     </AuthShowcase>

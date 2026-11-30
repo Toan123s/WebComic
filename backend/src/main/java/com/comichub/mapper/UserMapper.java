@@ -13,10 +13,22 @@ package com.comichub.mapper;
 
 import com.comichub.dto.user.UserResponse;
 import com.comichub.entity.User;
+import org.mapstruct.AfterMapping;
 import org.mapstruct.Mapper;
+import org.mapstruct.MappingTarget;
 
 @Mapper(componentModel = "spring")
 public interface UserMapper {
 
     UserResponse toResponse(User user);
+
+    @AfterMapping
+    default void exposeUploadedAvatarEndpoint(
+            User user, @MappingTarget UserResponse response) {
+        String avatarKey = user.getAvatarUrl();
+        if (avatarKey != null
+                && avatarKey.startsWith("avatars/" + user.getId() + "/")) {
+            response.setAvatarUrl("/api/users/" + user.getId() + "/avatar");
+        }
+    }
 }

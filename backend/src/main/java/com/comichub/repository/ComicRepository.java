@@ -31,6 +31,14 @@ public interface ComicRepository extends JpaRepository<Comic, Long> {
             String moderationStatus);
 
     @EntityGraph(attributePaths = "author")
+    Page<Comic> findByModerationStatusAndIsDeletedFalse(
+            String moderationStatus, Pageable pageable);
+
+    @EntityGraph(attributePaths = "author")
+    Page<Comic> findByModerationStatusAndIsDeletedFalseAndIdNot(
+            String moderationStatus, Long excludedComicId, Pageable pageable);
+
+    @EntityGraph(attributePaths = "author")
     List<Comic> findByAuthor_IdAndIsDeletedFalseOrderByCreatedAtDesc(Long authorId);
 
     @EntityGraph(attributePaths = "author")

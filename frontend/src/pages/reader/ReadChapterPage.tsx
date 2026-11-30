@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
 import { Loading } from '../../components/common/Loading'
+import { ComicSocialPanel } from '../../components/reader/ComicSocialPanel'
 import { useAuth } from '../../hooks/useAuth'
 import { chapterApi } from '../../services/api/chapterApi'
 import { comicApi } from '../../services/api/comicApi'
@@ -24,6 +25,9 @@ export function ReadChapterPage() {
   const [chapter, setChapter] = useState<Chapter | null>(null)
   const [comic, setComic] = useState<Comic | null>(null)
   const [chapters, setChapters] = useState<Chapter[]>([])
+  const [chapterListComicId, setChapterListComicId] = useState<number | null>(null)
+  const [comicError, setComicError] = useState('')
+  const [chapterListError, setChapterListError] = useState('')
   const [pages, setPages] = useState<ChapterPage[]>([])
   const [currentPage, setCurrentPage] = useState(1)
   const [loadedChapterId, setLoadedChapterId] = useState<number | null>(null)
@@ -36,25 +40,44 @@ export function ReadChapterPage() {
     let active = true
     if (!validId) return () => { active = false }
 
-    chapterApi.getById(chapterId)
-      .then(async (chapterData) => {
-        const [pageData, chapterList, comicData] = await Promise.all([
-          chapterApi.getPages(chapterId),
-          chapterApi.listByComic(chapterData.comicId),
-          comicApi.getById(chapterData.comicId),
-        ])
+    Promise.all([
+      chapterApi.getById(chapterId),
+      chapterApi.getPages(chapterId),
+    ])
+      .then(([chapterData, pageData]) => {
         if (!active) return
         setChapter(chapterData)
         setPages(pageData)
-        setChapters(
-          chapterList
-            .filter((item) => item.status === 'PUBLISHED')
-            .sort((left, right) => left.chapterNumber - right.chapterNumber),
-        )
-        setComic(comicData)
         setCurrentPage(Math.min(requestedPage, Math.max(pageData.length, 1)))
         setError('')
+        setComicError('')
+        setChapterListError('')
         setLoadedChapterId(chapterId)
+
+        chapterApi.listByComic(chapterData.comicId)
+          .then((chapterList) => {
+            if (!active) return
+            setChapters(
+              chapterList
+                .filter((item) => item.status === 'PUBLISHED')
+                .sort((left, right) => left.chapterNumber - right.chapterNumber),
+            )
+            setChapterListComicId(chapterData.comicId)
+            setChapterListError('')
+          })
+          .catch((requestError: unknown) => {
+            if (active) setChapterListError(getApiErrorMessage(requestError))
+          })
+
+        comicApi.getById(chapterData.comicId)
+          .then((comicData) => {
+            if (!active) return
+            setComic(comicData)
+            setComicError('')
+          })
+          .catch((requestError: unknown) => {
+            if (active) setComicError(getApiErrorMessage(requestError))
+          })
       })
       .catch((requestError: unknown) => {
         if (active) {
@@ -118,11 +141,14 @@ export function ReadChapterPage() {
   }, [chapter, currentPage, isAuthenticated, pages.length])
 
   const chapterIndex = useMemo(
-    () => chapters.findIndex((item) => item.id === chapterId),
-    [chapters, chapterId],
+    () => (chapterListComicId === chapter?.comicId ? chapters : [])
+      .findIndex((item) => item.id === chapterId),
+    [chapter, chapterId, chapterListComicId, chapters],
   )
-  const previousChapter = chapterIndex > 0 ? chapters[chapterIndex - 1] : null
-  const nextChapter = chapterIndex >= 0 ? chapters[chapterIndex + 1] ?? null : null
+  const readerChapters = chapterListComicId === chapter?.comicId ? chapters : []
+  const previousChapter = chapterIndex > 0 ? readerChapters[chapterIndex - 1] : null
+  const nextChapter = chapterIndex >= 0 ? readerChapters[chapterIndex + 1] ?? null : null
+  const readerComic = chapter && comic?.id === chapter.comicId ? comic : null
 
   if (!validId) {
     return (
@@ -133,7 +159,7 @@ export function ReadChapterPage() {
     )
   }
   if (loading) return <main className="reading-page-shell"><Loading label="Đang tải chương truyện..." /></main>
-  if (error || !chapter || !comic) {
+  if (error || !chapter) {
     return (
       <main className="reading-page-shell">
         <ErrorMessage message={error || 'Không tìm thấy chương truyện.'} onRetry={() => window.location.reload()} />
@@ -149,14 +175,14 @@ export function ReadChapterPage() {
           <span className="brand-mark">C</span><span>comic<span>hub</span></span>
         </Link>
         <div className="reading-title">
-          <Link to={`/comics/${comic.id}`}>{comic.title}</Link>
+          <Link to={`/comics/${chapter.comicId}`}>{readerComic?.title ?? 'Thông tin truyện'}</Link>
           <span>Chương {chapter.chapterNumber}{chapter.title ? ` · ${chapter.title}` : ''}</span>
         </div>
         <div className="reading-toolbar-actions">
           {isAuthenticated && (
             <Link className="text-button" to="/reader/history">Lịch sử đọc</Link>
           )}
-          <Link className="text-button" to={`/comics/${comic.id}`}>Chi tiết truyện</Link>
+          <Link className="text-button" to={`/comics/${chapter.comicId}`}>Chi tiết truyện</Link>
         </div>
       </header>
 
@@ -175,7 +201,7 @@ export function ReadChapterPage() {
             onChange={(event) => navigate(`/read/${event.target.value}`)}
             value={chapter.id}
           >
-            {chapters.map((item) => (
+            {readerChapters.map((item) => (
               <option key={item.id} value={item.id}>
                 Chương {item.chapterNumber}{item.title ? ` · ${item.title}` : ''}
               </option>
@@ -196,6 +222,14 @@ export function ReadChapterPage() {
         </button>
       </div>
 
+      {(comicError || chapterListError) && (
+        <p className="reader-progress-warning" role="status">
+          Nội dung chương đã tải. Một số thông tin phụ chưa khả dụng
+          {comicError ? ` (truyện: ${comicError})` : ''}
+          {chapterListError ? ` (danh sách chương: ${chapterListError})` : ''}.
+        </p>
+      )}
+
       {progressError && (
         <p className="reader-progress-warning" role="status">
           Không thể lưu tiến độ đọc: {progressError}
@@ -215,8 +249,9 @@ export function ReadChapterPage() {
               }}
             >
               <img
-                alt={`${comic.title}, chương ${chapter.chapterNumber}, trang ${page.pageNumber}`}
+                alt={`${readerComic?.title ?? 'Truyện'}, chương ${chapter.chapterNumber}, trang ${page.pageNumber}`}
                 decoding="async"
+                fetchPriority={page.pageNumber === 1 ? 'high' : 'auto'}
                 loading={page.pageNumber > 2 ? 'lazy' : 'eager'}
                 onError={(event) => {
                   event.currentTarget.alt = `Không tải được trang ${page.pageNumber}. Hãy thử tải lại trang.`
@@ -261,15 +296,12 @@ export function ReadChapterPage() {
         <p>Tiếp tục hành trình với chương tiếp theo hoặc quay lại trang truyện.</p>
         <div className="reader-end-actions">
           {nextChapter && <Link className="button button-primary" to={`/read/${nextChapter.id}`}>Đọc chương tiếp theo →</Link>}
-          <Link className="button button-secondary" to={`/comics/${comic.id}`}>Xem thông tin truyện</Link>
+          <Link className="button button-secondary" to={`/comics/${chapter.comicId}`}>Xem thông tin truyện</Link>
           {!isAuthenticated && <Link className="reader-end-login" to="/login">Đăng nhập để lưu tiến độ đọc</Link>}
         </div>
       </section>
-      <section className="reader-comments">
-        <div className="section-heading"><div><h2>Bình luận chương</h2></div><span className="soon-badge">API sắp có</span></div>
-        <p>Chưa thể xem hoặc gửi bình luận vì backend chưa có API cho chức năng này.</p>
-      </section>
-      <div className="reader-end-link"><Link to={`/comics/${comic.id}`}>← Trở về {comic.title}</Link></div>
+      <ComicSocialPanel chapterId={chapter.id} comicId={chapter.comicId} comicTitle={readerComic?.title ?? ''} />
+      <div className="reader-end-link"><Link to={`/comics/${chapter.comicId}`}>← Trở về {readerComic?.title ?? 'truyện'}</Link></div>
     </main>
   )
 }

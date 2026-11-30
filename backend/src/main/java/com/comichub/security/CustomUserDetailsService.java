@@ -13,7 +13,7 @@ package com.comichub.security;
 
 import com.comichub.entity.User;
 import com.comichub.repository.UserRepository;
-import com.comichub.repository.UserRoleRepository;
+import com.comichub.service.SubscriptionAccessService;
 
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -21,7 +21,6 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
-import java.util.Locale;
 import java.util.Set;
 
 @Service
@@ -31,13 +30,13 @@ public class CustomUserDetailsService implements UserDetailsService {
             Set.of("USER", "AUTHOR", "MODERATOR", "ADMIN");
 
     private final UserRepository userRepository;
-    private final UserRoleRepository userRoleRepository;
+    private final SubscriptionAccessService subscriptionAccessService;
 
     public CustomUserDetailsService(
             UserRepository userRepository,
-            UserRoleRepository userRoleRepository) {
+            SubscriptionAccessService subscriptionAccessService) {
         this.userRepository = userRepository;
-        this.userRoleRepository = userRoleRepository;
+        this.subscriptionAccessService = subscriptionAccessService;
     }
 
     @Override
@@ -52,13 +51,13 @@ public class CustomUserDetailsService implements UserDetailsService {
         return org.springframework.security.core.userdetails.User
                 .withUsername(user.getUsername())
                 .password(user.getPasswordHash())
-                .authorities(userRoleRepository.findRoleNamesByUserId(user.getId())
+                .authorities(subscriptionAccessService.effectiveRoleNames(user.getId())
                         .stream()
-                        .map(role -> role == null ? "" : role.trim().toUpperCase(Locale.ROOT))
                         .filter(ALLOWED_ROLES::contains)
                         .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
                         .toList())
-                .disabled(!"ACTIVE".equalsIgnoreCase(user.getStatus()))
+                .disabled(!"ACTIVE".equalsIgnoreCase(user.getStatus())
+                        || !user.isEmailVerified())
                 .build();
     }
 }

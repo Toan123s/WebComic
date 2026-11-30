@@ -12,8 +12,8 @@ import com.comichub.repository.ComicRepository;
 import com.comichub.repository.ModerationLogRepository;
 import com.comichub.repository.UserRepository;
 import com.comichub.service.ChapterService;
-import com.comichub.service.FileStorageService;
 import com.comichub.service.NotificationService;
+import com.comichub.service.S3StorageService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,7 +57,7 @@ class ChapterServiceTest {
     @Mock
     private ModerationLogRepository moderationLogRepository;
     @Mock
-    private FileStorageService fileStorageService;
+    private S3StorageService s3StorageService;
     @Mock
     private NotificationService notificationService;
 
@@ -103,6 +103,26 @@ class ChapterServiceTest {
         assertEquals("DRAFT", result.status());
         assertEquals("Tập đầu", result.title());
         assertEquals(0, result.pageCount());
+    }
+
+    @Test
+    void publicChapterListQueriesOnlyPublishedChaptersForVisitors() {
+        SecurityContextHolder.clearContext();
+        when(comicRepository.findWithAuthorById(12L)).thenReturn(Optional.of(comic));
+        when(chapterRepository
+                .findByComic_IdAndIsDeletedFalseAndStatusOrderByChapterNumberAsc(
+                        12L, "PUBLISHED"))
+                .thenReturn(List.of(chapter("PUBLISHED")));
+
+        var result = chapterService.getChapters(12L);
+
+        assertEquals(1, result.size());
+        assertEquals("PUBLISHED", result.get(0).status());
+        verify(chapterRepository)
+                .findByComic_IdAndIsDeletedFalseAndStatusOrderByChapterNumberAsc(
+                        12L, "PUBLISHED");
+        verify(chapterRepository, never())
+                .findByComic_IdAndIsDeletedFalseOrderByChapterNumberAsc(12L);
     }
 
     @Test
@@ -214,12 +234,12 @@ class ChapterServiceTest {
         chapterService.deleteChapter(21L);
 
         verify(chapterRepository).delete(chapter);
-        verify(fileStorageService, never()).delete(page.getImageUrl());
+        verify(s3StorageService, never()).delete(page.getImageUrl());
         for (TransactionSynchronization synchronization
                 : TransactionSynchronizationManager.getSynchronizations()) {
             synchronization.afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
         }
-        verify(fileStorageService).delete(page.getImageUrl());
+        verify(s3StorageService).delete(page.getImageUrl());
     }
 
     @Test
@@ -234,7 +254,7 @@ class ChapterServiceTest {
         assertTrue(chapter.getIsDeleted());
         verify(chapterRepository).save(chapter);
         verify(chapterRepository, never()).delete(any(Chapter.class));
-        verify(fileStorageService, never()).delete(any());
+        verify(s3StorageService, never()).delete(any());
     }
 
     @Test

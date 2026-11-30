@@ -1,9 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { EmptyState } from '../../components/common/EmptyState'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
 import { Loading } from '../../components/common/Loading'
-import { Pagination } from '../../components/common/Pagination'
 import { ComicCard } from '../../components/reader/ComicCard'
 import { categoryApi } from '../../services/api/categoryApi'
 import { comicApi } from '../../services/api/comicApi'
@@ -87,11 +86,22 @@ export function SearchPage() {
   const [categories, setCategories] = useState<Category[]>([])
   const [results, setResults] = useState<ComicPage<ComicSummary> | null>(null)
   const [error, setError] = useState('')
+  const [loadMoreError, setLoadMoreError] = useState('')
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [nextPage, setNextPage] = useState(page + 1)
   const [categoryError, setCategoryError] = useState('')
   const [retry, setRetry] = useState(0)
+  const sentinel = useRef<HTMLDivElement>(null)
+  const loadingMoreRef = useRef<string | null>(null)
   const requestKey = JSON.stringify({ keyword, categoryId, publicationStatus, page, retry })
   const [loadedKey, setLoadedKey] = useState('')
   const loading = loadedKey !== requestKey
+  const requestKeyRef = useRef(requestKey)
+
+  useEffect(() => {
+    requestKeyRef.current = requestKey
+  }, [requestKey])
 
   useEffect(() => {
     let active = true
@@ -129,6 +139,9 @@ export function SearchPage() {
       .then((response) => {
         if (active) {
           setResults(response)
+          setNextPage(response.page + 1)
+          setHasMore(response.page + 1 < response.totalPages)
+          setLoadMoreError('')
           setError('')
           setLoadedKey(requestKey)
         }
@@ -154,12 +167,73 @@ export function SearchPage() {
     setSearchParams(updated)
   }
 
-  const changePage = (nextPage: number) => {
-    const updated = new URLSearchParams(searchParams)
-    updated.set('page', String(nextPage))
-    setSearchParams(updated)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
+  const loadNextPage = useCallback(async () => {
+    if (!hasMore || loadingMoreRef.current === requestKey) return
+    loadingMoreRef.current = requestKey
+    setLoadingMore(true)
+    setLoadMoreError('')
+    const categoryNumber = Number(categoryId)
+    const parsedCategory = Number.isSafeInteger(categoryNumber) && categoryNumber > 0
+      ? categoryNumber
+      : undefined
+    const selectedStatus: PublicationStatus | undefined =
+      publicationStatus === 'ONGOING'
+        || publicationStatus === 'COMPLETED'
+        || publicationStatus === 'HIATUS'
+        ? publicationStatus
+        : undefined
+    try {
+      const response = await comicApi.search({
+        keyword: keyword || undefined,
+        categoryId: parsedCategory,
+        publicationStatus: selectedStatus,
+        page: nextPage,
+        size: pageSize,
+      })
+      if (requestKeyRef.current !== requestKey) return
+      setResults((current) => {
+        if (!current) return response
+        const existingIds = new Set(current.content.map((comic) => comic.id))
+        return {
+          ...response,
+          content: [...current.content, ...response.content.filter((comic) => !existingIds.has(comic.id))],
+        }
+      })
+      setNextPage(response.page + 1)
+      setHasMore(response.page + 1 < response.totalPages)
+    } catch (requestError) {
+      if (requestKeyRef.current !== requestKey) return
+      setHasMore(false)
+      setLoadMoreError(getApiErrorMessage(requestError))
+    } finally {
+      if (loadingMoreRef.current === requestKey) {
+        loadingMoreRef.current = null
+        setLoadingMore(false)
+      }
+    }
+  }, [
+    categoryId,
+    hasMore,
+    keyword,
+    nextPage,
+    publicationStatus,
+    requestKey,
+    setHasMore,
+    setLoadMoreError,
+    setLoadingMore,
+    setNextPage,
+    setResults,
+  ])
+
+  useEffect(() => {
+    const element = sentinel.current
+    if (!element || !hasMore || loadingMore || !('IntersectionObserver' in window)) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) void loadNextPage()
+    }, { rootMargin: '250px' })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [hasMore, loadNextPage, loadingMore])
 
   return (
     <main className={`reader-content search-page ${isUpdatesPage ? 'updates-page' : ''}`}>
@@ -181,7 +255,7 @@ export function SearchPage() {
         <div className="updates-toolbar">
           <nav aria-label="Bộ lọc cập nhật" className="updates-tabs">
             <Link className={!publicationStatus ? 'is-selected' : ''} to="/updates">Tất cả</Link>
-            <button disabled title="Chưa có API theo dõi">Đang theo dõi</button>
+            <Link to="/reader/following">Quản lý theo dõi</Link>
             <button disabled title="Backend chưa cung cấp bộ lọc chương mới">Mới ra chương</button>
             <button
               className={publicationStatus === 'COMPLETED' ? 'is-selected' : ''}
@@ -233,7 +307,18 @@ export function SearchPage() {
             <div className={`comic-grid ${isUpdatesPage ? 'updates-grid' : ''} ${viewMode === 'list' ? 'is-list' : ''}`}>
               {results.content.map((comic) => <ComicCard comic={comic} key={comic.id} />)}
             </div>
-            <Pagination onChange={changePage} page={results.page} totalPages={results.totalPages} />
+            <div aria-hidden="true" ref={sentinel} />
+            {loadMoreError ? (
+              <p className="inline-notice" role="status">
+                {loadMoreError}{' '}
+                <button className="text-button" onClick={() => { setHasMore(true); setLoadMoreError('') }} type="button">Thử lại</button>
+              </p>
+            ) : loadingMore ? <Loading label="Đang tải thêm truyện..." /> : null}
+            {hasMore && !loadingMore && (
+              <button className="button button-secondary" onClick={() => void loadNextPage()} type="button">
+                Tải thêm truyện
+              </button>
+            )}
           </>
         )}
       </section>

@@ -3,9 +3,11 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { AuthShowcase } from '../../components/reader/AuthShowcase'
 import { useAuth } from '../../hooks/useAuth'
 import { getApiErrorMessage } from '../../services/api/apiClient'
+import { getRoleHomePath } from '../../utils/authRoutes'
+import { SocialLoginButtons } from '../../components/auth/SocialLoginButtons'
 
 export function RegisterPage() {
-  const { isAuthenticated, register } = useAuth()
+  const { isAuthenticated, register, session } = useAuth()
   const navigate = useNavigate()
   const [username, setUsername] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -18,7 +20,9 @@ export function RegisterPage() {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  if (isAuthenticated) return <Navigate replace to="/" />
+  if (isAuthenticated) {
+    return <Navigate replace to={getRoleHomePath(session?.roles ?? [])} />
+  }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -35,7 +39,7 @@ export function RegisterPage() {
         password,
         ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
       })
-      navigate('/', { replace: true })
+      navigate(`/verify-email?pending=1&email=${encodeURIComponent(email.trim())}`, { replace: true })
     } catch (requestError) {
       setError(getApiErrorMessage(requestError))
     } finally {
@@ -124,6 +128,8 @@ export function RegisterPage() {
             {submitting ? 'Đang tạo tài khoản...' : <>Tạo tài khoản <span aria-hidden="true">→</span></>}
           </button>
         </form>
+        <div className="auth-divider"><span>HOẶC ĐĂNG KÝ VỚI</span></div>
+        <SocialLoginButtons />
         <p className="auth-switch">Đã có tài khoản? <Link to="/login">Đăng nhập</Link></p>
       </section>
     </AuthShowcase>

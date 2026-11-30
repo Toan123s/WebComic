@@ -25,12 +25,48 @@ Frontend Reader gọi các API đã triển khai trong tài liệu này. Khi ch�
 | POST | `/api/users` | IMPLEMENTED — public registration; server luôn gán role `USER`, không nhận role từ client |
 | POST | `/api/auth/refresh` | IMPLEMENTED — public; nhận refresh token hiện tại, rotate và cấp cặp token mới |
 | POST | `/api/auth/logout` | IMPLEMENTED — cần access token; thu hồi refresh token của đúng user/phiên hiện tại |
+| POST | `/api/auth/change-password` | IMPLEMENTED — cần đăng nhập; xác minh mật khẩu hiện tại, đổi mật khẩu và rotate token; thu hồi các refresh session cũ |
+| POST | `/api/auth/email/verify` | IMPLEMENTED — xác minh email bằng token một lần |
+| POST | `/api/auth/email/verification/resend` | IMPLEMENTED — gửi lại link xác minh, không tiết lộ email có tài khoản hay không |
+| POST | `/api/auth/password-reset/request` | IMPLEMENTED — gửi link reset qua Spring Mail; response không tiết lộ email có tài khoản hay không |
+| POST | `/api/auth/password-reset/confirm` | IMPLEMENTED — reset token hết hạn sau 30 phút; thu hồi refresh token cũ và gửi email thông báo |
+| GET | `/api/auth/oauth/providers` | IMPLEMENTED — trả danh sách Google/Facebook đã cấu hình |
+| POST | `/api/auth/oauth/exchange` | IMPLEMENTED — đổi mã OAuth dùng một lần, hạn 2 phút, lấy JWT; JWT không đặt trong URL |
 
-Login request gồm `usernameOrEmail` và `password`. Refresh/logout request gồm `refreshToken`. Login và refresh trả `accessToken`, `refreshToken`, `tokenType` (`Bearer`), `expiresIn` và `refreshExpiresIn` (milliseconds); login bổ sung `userId`, `username`, `displayName`.
+Login request gồm `usernameOrEmail` và `password`. Refresh/logout request gồm `refreshToken`. Đổi mật khẩu nhận `currentPassword` và `newPassword` (8–72 ký tự), trả cặp token mới; mật khẩu hiện tại sai hoặc mật khẩu mới trùng mật khẩu cũ bị từ chối. Tài khoản đăng ký bằng mật khẩu phải xác minh email trước khi login. Login, refresh, đổi mật khẩu và OAuth code exchange trả `accessToken`, `refreshToken`, `tokenType` (`Bearer`), `expiresIn` và `refreshExpiresIn` (milliseconds), cùng `userId`, `username`, `displayName`, `avatarUrl` và `roles` (tên vai trò dạng chữ hoa, ví dụ `USER`, `AUTHOR`, `MODERATOR`, `ADMIN`). Frontend dùng vai trò để điều hướng và hiển thị khu vực phù hợp; backend vẫn là nơi thực thi quyền truy cập.
+
+Social login dùng Spring Security OAuth2 Client. Google chỉ chấp nhận email có `email_verified=true`; Facebook yêu cầu quyền email và tài khoản mới phải xác minh email qua Spring Mail. Không tự động liên kết Facebook vào tài khoản mật khẩu có email trùng; người dùng cần đăng nhập tài khoản hiện hữu trước (luồng liên kết tài khoản riêng chưa được cung cấp). OAuth cần OAuth client ID/secret của ứng dụng riêng, không dùng Gemini API key.
+
+Email đăng ký, xác minh, reset mật khẩu và thông báo bảo mật được gửi bằng Spring Mail/SMTP. Token email chỉ lưu SHA-256 hash trong DB, dùng một lần; token xác minh hết hạn sau 24 giờ, token reset sau 30 phút. Cần cấu hình SMTP trước khi bật đăng ký email/social Facebook hoặc reset mật khẩu.
+
+Callback URL cần đăng ký ở Google/Facebook: `http://localhost:8080/login/oauth2/code/google` và `http://localhost:8080/login/oauth2/code/facebook`. Cấu hình `FRONTEND_URL` phải là origin frontend đang chạy (ví dụ `http://localhost:5174`). Không commit SMTP password, OAuth client secret hoặc `.env`.
 
 Refresh token là chuỗi opaque ngẫu nhiên; DB chỉ lưu SHA-256 hex digest trong cột `refresh_tokens.token`. Chỉ dùng token một lần: refresh thành công thu hồi token cũ và trả token mới. Nếu token đã rotate bị dùng lại, backend thu hồi mọi refresh token còn hoạt động của tài khoản và trả `401`. Refresh token không tồn tại/hết hạn/tài khoản không ACTIVE cũng trả `401`. Logout trả `204` và chỉ thu hồi token nếu token thuộc user của access token gửi kèm; access token hiện tại vẫn hợp lệ tối đa tới `expiresIn`.
 
 Schema hiện có đã đủ cột/unique constraint cho digest; không cần migration. `JWT_SECRET` phải là chuỗi Base64 giải mã thành tối thiểu 32 bytes ngẫu nhiên; đặt `JWT_EXPIRATION_MS` và `JWT_REFRESH_EXPIRATION_MS` theo milliseconds. Không bật TRACE security logging ở môi trường thường.
+
+## Reader AI
+| Method | Endpoint | Mục đích/trạng thái |
+|---|---|---|
+| POST | `/api/reader/ai/chat` | IMPLEMENTED — cần đăng nhập và gói READER_AI hoặc CREATOR đang hoạt động; hết quyền trả `402`; gợi ý tối đa 3 truyện từ 20 comic PUBLISHED có rating cao nhất |
+
+Request gồm `message` (1–500 ký tự) và `history` (tối đa 8 tin nhắn USER/ASSISTANT, mỗi tin tối đa 1000 ký tự). Response gồm `reply` và `recommendations`; ID gợi ý do model trả về được backend đối chiếu catalog trước khi trả cho frontend. Hội thoại chỉ lưu ở trạng thái frontend, không persist trên server. Nếu AI chưa cấu hình, endpoint trả `503`.
+
+Các lời chào ngắn thông dụng như `hi` và `xin chào` được phản hồi trực tiếp, không gọi model. Tin nhắn cần tư vấn/gợi ý truyện vẫn dùng catalog và Gemini. Tích hợp bằng Spring AI 2.0.0 + Gemini. Cấu hình riêng ở backend: `AI_ENABLED=true`, `SPRING_AI_MODEL_CHAT=google-genai`, `GOOGLE_AI_API_KEY` và tùy chọn `GOOGLE_AI_MODEL` (mặc định `gemini-3.8-flash`). Không đặt API key trong frontend hoặc commit file `.env`.
+
+## Subscription và VNPay
+| Method | Endpoint | Mục đích/trạng thái |
+|---|---|---|
+| GET | `/api/subscriptions/plans` | IMPLEMENTED — public; liệt kê gói, giá tháng và `purchaseEnabled` |
+| GET | `/api/subscriptions/me` | IMPLEMENTED — cần đăng nhập; trạng thái và hạn gói của chính user |
+| POST | `/api/payments/vnpay/checkout` | IMPLEMENTED — cần đăng nhập; body `{ "planCode": "READER_AI" \| "CREATOR" }`, server tự lấy giá và trả `txnRef`, `paymentUrl` |
+| GET | `/api/payments/vnpay/return` | IMPLEMENTED — callback trình duyệt VNPay; kiểm tra chữ ký trước khi chuyển về `/payment/result` |
+| GET | `/api/payments/vnpay/ipn` | IMPLEMENTED — IPN server-to-server; xác thực chữ ký, merchant, amount, tiền tệ, order và xử lý idempotent |
+| GET | `/api/payments/orders/{txnRef}` | IMPLEMENTED — cần đăng nhập; chỉ chủ giao dịch xem trạng thái |
+
+Hai gói tháng là `READER_AI` và `CREATOR`; Creator bao gồm quyền AI. Đọc truyện vẫn miễn phí. Gia hạn thủ công; mỗi thanh toán hợp lệ cộng thêm một tháng từ thời điểm hết hạn hiện tại (hoặc từ hiện tại nếu đã hết hạn). Hết hạn Creator giữ nguyên truyện đã xuất bản nhưng backend bỏ quyền `AUTHOR`; role trả về lúc login/refresh/OAuth exchange cũng phản ánh quyền hiệu lực. Giá mặc định `0`, nên checkout bị khóa cho tới khi giá và thông tin merchant VNPay được cấu hình. Không nhận giá từ client. Checkout dùng sandbox nếu `VNPAY_PAYMENT_URL` không đổi.
+
+Thêm `.env` backend: `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_PAYMENT_URL`, `VNPAY_RETURN_URL`, `VNPAY_READER_AI_PRICE_VND`, `VNPAY_CREATOR_PRICE_VND`. Chạy migration `database/migration/008_subscription_payments.sql` trên SQL Server trước khi khởi động backend mới. IPN cần backend có URL HTTPS công khai; callback localhost chỉ phù hợp kiểm thử trình duyệt, không xác minh được IPN từ VNPay.
 
 ## 4. User
 | Method | Endpoint | Mục đích/trạng thái |
@@ -41,6 +77,9 @@ Schema hiện có đã đủ cột/unique constraint cho digest; không cần mi
 | DELETE | `/api/users/{id}` | IMPLEMENTED — chỉ ADMIN |
 | GET | `/api/users/me` | IMPLEMENTED — xem hồ sơ của tài khoản đang đăng nhập |
 | PUT | `/api/users/me` | IMPLEMENTED — cập nhật hồ sơ của chính tài khoản đang đăng nhập; DTO không cho đổi role/status/password |
+| POST | `/api/users/me/avatar` | IMPLEMENTED — đăng ảnh đại diện JPEG/PNG/WebP lên S3 private; giới hạn theo multipart max-file-size |
+| DELETE | `/api/users/me/avatar` | IMPLEMENTED — xóa ảnh đại diện hiện tại |
+| GET | `/api/users/{id}/avatar` | IMPLEMENTED — trả redirect đến presigned URL của ảnh đại diện |
 
 Role assignment đã có qua API quản trị. Đổi trạng thái account và các route quản trị user riêng chưa có mapping HTTP; không xem User CRUD hiện có là API quản trị đầy đủ.
 
@@ -48,8 +87,9 @@ Role assignment đã có qua API quản trị. Đổi trạng thái account và 
 | Method | Endpoint | Mục đích |
 |---|---|---|
 | GET | `/api/comics` | IMPLEMENTED — danh sách Comic public hiện tại |
-| GET | `/api/comics/search` | IMPLEMENTED — tìm theo keyword/category/publicationStatus, phân trang |
+| GET | `/api/comics/search` | IMPLEMENTED — tìm theo keyword/category/publicationStatus, phân trang; sortBy hỗ trợ publishedAt, ratingAvg, viewCount (mặc định publishedAt) |
 | GET | `/api/comics/{id}` | IMPLEMENTED — public nếu PUBLISHED; tài nguyên riêng chỉ owner/MODERATOR/ADMIN |
+| GET | `/api/comics/{id}/recommendations` | IMPLEMENTED — truyện public khác truyện hiện tại, phân trang (page/size; mặc định size=6), mới nhất trước |
 | POST | `/api/comics` | IMPLEMENTED — AUTHOR; server gán owner và trạng thái DRAFT |
 | PATCH | `/api/comics/{id}` | IMPLEMENTED — AUTHOR sở hữu comic; published tạo revision |
 | GET | `/api/comics/{id}/revisions` | Lịch sử revision; giới hạn theo owner/MODERATOR/ADMIN |
@@ -69,7 +109,7 @@ Role assignment đã có qua API quản trị. Đổi trạng thái account và 
 
 Tìm kiếm nhận `keyword` (tối đa 100 ký tự), `categoryId`, `publicationStatus` (`ONGOING`, `COMPLETED`, `HIATUS`), `page` (bắt đầu từ 0) và `size` (1–100, mặc định 20). Response gồm `content`, `page`, `size`, `totalElements`, `totalPages`. Xóa category đang được gắn trả `409`; category IDs lặp khi gắn vào Comic bị từ chối.
 
-Revision của truyện đã công khai lưu trong bảng `comic_revisions`. Khi cập nhật database đã có, chạy lần lượt migration chưa áp dụng: `database/migration/001_Create_Comic_Revisions.sql`, `database/migration/002_Allow_Moderation_Publish_Action.sql`, `database/migration/003_Create_Chapter_Revisions.sql`, `database/migration/004_allow_comment_moderation_status`, `database/migration/005_report_moderation_workflow.sql`, `database/migration/006_follow_and_in_app_notifications.sql`. Migration 006 chuyển follow sang hỗ trợ COMIC/CREATOR và tạo bảng notification; follow hiện có được giữ lại dưới loại COMIC. Giới hạn review 300 ký tự được khai báo trong schema mới và validation API. Không chạy lại `Create_Tables.sql` trên database có dữ liệu vì script đó xóa và tạo lại toàn bộ schema.
+Revision của truyện đã công khai lưu trong bảng `comic_revisions`. Khi cập nhật database đã có, chạy lần lượt migration chưa áp dụng: `database/migration/001_Create_Comic_Revisions.sql`, `database/migration/002_Allow_Moderation_Publish_Action.sql`, `database/migration/003_Create_Chapter_Revisions.sql`, `database/migration/004_allow_comment_moderation_status`, `database/migration/005_report_moderation_workflow.sql`, `database/migration/006_follow_and_in_app_notifications.sql`, `database/migration/007_account_auth_social_email.sql`. Migration 006 chuyển follow sang hỗ trợ COMIC/CREATOR và tạo bảng notification; follow hiện có được giữ lại dưới loại COMIC. Migration 007 mặc định email tài khoản hiện hữu đã xác minh để không khóa user cũ; tài khoản đăng ký mới phải xác minh email. Giới hạn review 300 ký tự được khai báo trong schema mới và validation API. Không chạy lại `Create_Tables.sql` trên database có dữ liệu vì script đó xóa và tạo lại toàn bộ schema.
 
 ## 6. Chapter và pages
 | Method | Endpoint | Mục đích |
@@ -100,7 +140,7 @@ Revision của truyện đã công khai lưu trong bảng `comic_revisions`. Khi
 | POST | `/api/moderation/chapter-revisions/{revisionId}/approve` | MODERATOR/ADMIN áp dụng snapshot; bản public cũ được thay trong transaction sau khi duyệt |
 | POST | `/api/moderation/chapter-revisions/{revisionId}/reject` | MODERATOR/ADMIN từ chối kèm note; giữ bản public cũ |
 
-Upload chỉ nhận JPEG/PNG/WebP; giới hạn mỗi ảnh và tổng request theo cấu hình multipart hiện tại (10 MB/ảnh, 50 MB/request mặc định). File lưu ở `app.upload.dir` với tên ngẫu nhiên do server tạo; DB lưu đường dẫn tương đối, response dùng API image endpoint. Chapter đã `PUBLISHED` được sửa thông qua chapter revision snapshot riêng; bản cũ vẫn public cho tới khi revision được duyệt. Bảng moderation logs ghi `APPROVE`, `REJECT`, `PUBLISH`; database cũ cần áp dụng migration `002` để cho phép action `PUBLISH`.
+Upload chỉ nhận JPEG/PNG/WebP; giới hạn mỗi ảnh và tổng request theo cấu hình multipart hiện tại (10 MB/ảnh, 50 MB/request mặc định). Ảnh trang truyện và ảnh đại diện được kiểm tra rồi upload vào S3 bucket private; DB lưu S3 Object Key cùng metadata, không lưu binary hoặc presigned URL. API ảnh trả redirect HTTP 302 tới presigned GET URL (mặc định hết hạn sau 15 phút). Frontend tiếp tục dùng API image endpoint và không cần credentials AWS. Cấu hình `AWS_REGION` phải khớp region bucket; `AWS_S3_BUCKET` là tên bucket. Local có thể dùng `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`; khi chạy trên AWS ưu tiên IAM Role/default credential chain. IAM chỉ cấp quyền cần thiết trên hai prefix `chapters/*` và `avatars/*`; không bật public access và không commit credentials. Chapter đã `PUBLISHED` được sửa thông qua chapter revision snapshot riêng; bản cũ vẫn public cho tới khi revision được duyệt. Bảng moderation logs ghi `APPROVE`, `REJECT`, `PUBLISH`; database cũ cần áp dụng migration `002` để cho phép action `PUBLISH`.
 
 ## 7. Comment, bookmark, follow, history, rating
 | Method | Endpoint | Mục đích |

@@ -15,12 +15,17 @@ import com.comichub.dto.user.UserCreateRequest;
 import com.comichub.dto.user.UserUpdateRequest;
 import com.comichub.dto.user.UserResponse;
 import com.comichub.service.UserService;
+import com.comichub.service.UserAvatarService;
+import com.comichub.service.AccountActionService;
 
 import jakarta.validation.Valid;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -30,9 +35,16 @@ import java.util.List;
 public class UserController {
 
     private final UserService userService;
+    private final UserAvatarService userAvatarService;
+    private final AccountActionService accountActionService;
 
-    public UserController(UserService userService) {
+    public UserController(
+            UserService userService,
+            UserAvatarService userAvatarService,
+            AccountActionService accountActionService) {
         this.userService = userService;
+        this.userAvatarService = userAvatarService;
+        this.accountActionService = accountActionService;
     }
 
     // READ: Lấy danh sách
@@ -66,6 +78,7 @@ public class UserController {
 
         UserResponse createdUser =
                 userService.createUser(request);
+        accountActionService.sendVerificationForUser(createdUser.getId());
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -87,6 +100,29 @@ public class UserController {
     public ResponseEntity<UserResponse> updateCurrentUserProfile(
             @Valid @RequestBody UserUpdateRequest request) {
         return ResponseEntity.ok(userService.updateCurrentUserProfile(request));
+    }
+
+    @PostMapping(value = "/me/avatar", consumes = "multipart/form-data")
+    public ResponseEntity<UserResponse> uploadCurrentUserAvatar(
+            @RequestParam("file") MultipartFile file,
+            Authentication authentication) {
+        return ResponseEntity.ok(
+                userAvatarService.upload(authentication.getName(), file));
+    }
+
+    @DeleteMapping("/me/avatar")
+    public ResponseEntity<Void> removeCurrentUserAvatar(Authentication authentication) {
+        userAvatarService.remove(authentication.getName());
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/avatar")
+    public ResponseEntity<Void> getUserAvatar(@PathVariable Long id) {
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .header(HttpHeaders.LOCATION, userAvatarService.getPresignedUrl(id))
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .header("Referrer-Policy", "no-referrer")
+                .build();
     }
 
     // DELETE: Xóa người dùng

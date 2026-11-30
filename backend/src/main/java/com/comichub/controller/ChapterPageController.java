@@ -3,8 +3,6 @@ package com.comichub.controller;
 import com.comichub.dto.chapter.ChapterPageResponse;
 import com.comichub.service.ChapterPageService;
 import jakarta.validation.constraints.NotEmpty;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -19,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URI;
 import java.util.List;
 
 @RestController
@@ -56,13 +55,13 @@ public class ChapterPageController {
     }
 
     @GetMapping("/api/chapter-pages/{pageId}/image")
-    public ResponseEntity<Resource> getPageImage(@PathVariable Long pageId) {
-        ChapterPageService.ImageFile image = chapterPageService.getImage(pageId);
-        Resource resource = new FileSystemResource(image.path());
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600")
-                .contentType(MediaType.parseMediaType(image.contentType()))
-                .body(resource);
+    public ResponseEntity<Void> getPageImage(@PathVariable Long pageId) {
+        URI imageUrl = URI.create(chapterPageService.getImageUrl(pageId));
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .location(imageUrl)
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .header("Referrer-Policy", "no-referrer")
+                .build();
     }
 }
 

@@ -70,11 +70,12 @@ Chỉ đánh dấu `[x]` sau khi chạy test. Chức năng chưa triển khai gh
 - [x] Revision chapter chỉ cho sửa ở DRAFT; bản public cũ giữ nguyên khi chờ duyệt và chỉ thay sau khi moderator duyệt snapshot.
 - [ ] Public chỉ xem chapter PUBLISHED của comic PUBLISHED; owner/moderator xem đúng phạm vi.
 - [x] Upload nhiều ảnh gán `page_number` liên tiếp theo thứ tự request.
-- [ ] PNG hợp lệ được lưu dưới tên do server tạo; file không phải ảnh/quá giới hạn bị từ chối. Còn thiếu test ảnh JPEG/WebP hợp lệ.
-- [ ] API image không lộ file của chapter nháp cho người không có quyền.
-- [ ] Xóa trang chỉ ở DRAFT/REJECTED và đánh lại thứ tự; file chỉ bị xóa sau khi DB commit.
+- [x] PNG hợp lệ được kiểm tra và upload bằng Object Key do server tạo; file không phải ảnh/quá giới hạn bị từ chối. Còn thiếu test ảnh JPEG/WebP hợp lệ.
+- [x] API image chỉ tạo presigned URL sau kiểm tra quyền; endpoint redirect 302, không cache URL.
+- [x] Xóa trang chỉ ở DRAFT/REJECTED và đánh lại thứ tự; S3 object chỉ bị xóa sau khi DB commit.
 - [x] Xóa DRAFT/REJECTED dọn file sau commit; xóa PUBLISHED chỉ ẩn mềm; PENDING không xóa được.
-- [x] Lỗi batch upload hoặc lỗi ghi DB rollback không để lại file đã tải lên.
+- [x] Lỗi batch upload, upload S3 hoặc ghi DB rollback sẽ yêu cầu xóa object đã upload.
+- [x] Xóa revision chỉ dọn ảnh upload riêng; snapshot ảnh dùng chung với chapter public không bị xóa.
 
 ## 7. Comment/bookmark/follow/history/rating
 - [ ] Comment chỉ tạo được cho comic/chapter public; comment/reply mới ở PENDING.
@@ -115,6 +116,29 @@ Chỉ đánh dấu `[x]` sau khi chạy test. Chức năng chưa triển khai gh
 - [x] Backend tests pass; frontend build chưa chạy vì phạm vi hiện tại chỉ backend.
 - [x] `git diff --check` pass; không stage/commit trong lượt này.
 
+## Reader AI
+- [x] Gợi ý chỉ trả về comic ID thuộc catalog PUBLISHED; loại ID không hợp lệ, trùng và giới hạn tối đa 3 kết quả (unit test).
+- [x] AI chưa bật trả lỗi `503` có thông báo cấu hình rõ ràng.
+- [x] Lời chào phổ biến được trả lời nhanh mà không gọi Gemini.
+- [ ] Không có READER_AI/CREATOR active nhận `402`; gói còn hạn được gọi AI.
+
+## Subscription/VNPay
+- [ ] Giá chưa cấu hình thì plan hiển thị nhưng checkout bị khóa.
+- [ ] VNPay callback chữ ký sai, sai merchant, sai amount/currency hoặc order lạ không cấp quyền.
+- [ ] Callback thành công kích hoạt một tháng; Creator cũng nhận AUTHOR effective role.
+- [ ] Callback/IPN trùng không cộng thêm tháng; gia hạn cộng từ hạn hiện tại.
+- [ ] Hết hạn Reader AI không khóa đọc; hết hạn Creator khóa quyền quản lý và AI nhưng không ẩn truyện đã xuất bản.
+- [ ] Kiểm thử end-to-end VNPay chỉ sau khi cấu hình merchant, giá và IPN HTTPS công khai.
+
+## Reader account
+- [x] Đổi mật khẩu xác minh mật khẩu hiện tại, từ chối mật khẩu mới trùng mật khẩu cũ, revoke refresh session cũ và cấp cặp token mới.
+- [x] Ảnh đại diện chỉ nhận ảnh hợp lệ; lưu private S3, truy cập qua presigned redirect và xóa ảnh cũ khi thay ảnh.
+- [ ] Đăng ký thường cần xác minh email Spring Mail trước khi login; token một lần/hết hạn.
+- [ ] Password reset dùng token một lần, response không làm lộ email tồn tại; gửi email bảo mật sau đổi mật khẩu.
+- [ ] Google OAuth chỉ nhận email đã xác minh; Facebook account cần xác minh email; JWT chỉ được trả qua one-time code exchange.
+- [ ] Gọi Gemini thật bằng API key local; không lưu secret vào repository.
+- [ ] Endpoint yêu cầu đăng nhập; frontend gửi hội thoại tối đa 8 tin và hiển thị lỗi dịch vụ.
+
 ## 10. Mẫu ghi lỗi
 - ID/tiêu đề:
 - Commit/môi trường:
@@ -135,9 +159,8 @@ Chỉ đánh dấu `[x]` sau khi chạy test. Chức năng chưa triển khai gh
 Postman RBAC smoke collection: `backend/postman/ComicHub-RBAC.postman_collection.json`; environment `backend/postman/ComicHub-Local.postman_environment.json` chỉ chứa URL và token placeholder rỗng. Không commit token thật.
 
 **Bằng chứng kiểm thử backend (SQL Server local):**
-- `.\mvnw.cmd test` (chạy từ `backend`) — PASS, 143 tests trên 24 test suites, 0 failures, 0 errors, 0 skipped.
+- `.\mvnw.cmd test` (chạy từ `backend`) — PASS, 155 tests trên 27 test suites, 0 failures, 0 errors, 0 skipped. Bao gồm unit tests xác minh S3 request/key/presigned URL, validate image, rollback cleanup, revision snapshot ownership, redirect và authorization. Chưa thực hiện upload trực tiếp lên AWS bucket.
 - `.\mvnw.cmd "-Dtest=SecurityAuthorizationIntegrationTest,UserServiceTest,ChapterServiceTest,ChapterPageServiceTest,ChapterRevisionServiceTest,FileStorageServiceTest" test` — PASS, 57 tests: xác minh profile/registration trên SQL Server, ownership, validation, upload batch rollback và DB flush rollback, cùng quy tắc xóa file sau commit.
-- `.\mvnw.cmd "-Dtest=SecurityAuthorizationIntegrationTest,UserServiceTest,ChapterPageServiceTest,ChapterRevisionServiceTest,FileStorageServiceTest" test` (chạy từ `backend`) — ghi kết quả sau lượt xác minh hiện tại.
 - `.\mvnw.cmd "-Dtest=FollowRatingNotificationIntegrationTest,RatingServiceTest,ChapterServiceTest,UserServiceTest" test` (chạy từ `backend`) — PASS, 25 tests: follow Comic/creator, notification publish/dedupe/read, rating boundary 300 ký tự, chapter publish và xóa creator.
 - Đã áp dụng migration 006 trên SQL Server local; kiểm tra `follows` nullable target columns/filtered unique indexes và bảng `notifications`. Database trước migration có 0 follow, 0 rating. Schema local xác nhận `ratings.review NVARCHAR(300)`.
 - `.\mvnw.cmd "-Dtest=ModerationApiIntegrationTest,SecurityAuthorizationIntegrationTest" test` (chạy từ `backend`) — PASS, 17 tests: xác minh HTTP MVC, quyền, comment PENDING→VISIBLE, report workflow và dashboard.

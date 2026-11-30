@@ -5,6 +5,7 @@ export interface ComicSearchParams {
   keyword?: string
   categoryId?: number
   publicationStatus?: PublicationStatus
+  sortBy?: 'publishedAt' | 'ratingAvg' | 'viewCount'
   page?: number
   size?: number
 }
@@ -24,6 +25,13 @@ export const comicApi = {
 
   async getById(id: number): Promise<Comic> {
     const { data } = await apiClient.get<Comic>(`/api/comics/${id}`)
+    return data
+  },
+
+  async getRecommendations(id: number, page = 0, size = 6): Promise<ComicPage<ComicSummary>> {
+    const { data } = await apiClient.get<ComicPage<ComicSummary>>(`/api/comics/${id}/recommendations`, {
+      params: { page, size },
+    })
     return data
   },
 

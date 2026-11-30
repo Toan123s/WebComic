@@ -45,6 +45,7 @@ public class UserService {
     private final RoleRepository roleRepository;
     private final UserRoleRepository userRoleRepository;
     private final FollowRepository followRepository;
+    private final AccountActionService accountActionService;
 
     public UserService(
             UserRepository userRepository,
@@ -52,7 +53,8 @@ public class UserService {
             PasswordEncoder passwordEncoder,
             RoleRepository roleRepository,
             UserRoleRepository userRoleRepository,
-            FollowRepository followRepository) {
+            FollowRepository followRepository,
+            AccountActionService accountActionService) {
 
         this.userRepository = userRepository;
         this.userMapper = userMapper;
@@ -60,6 +62,7 @@ public class UserService {
         this.roleRepository = roleRepository;
         this.userRoleRepository = userRoleRepository;
         this.followRepository = followRepository;
+        this.accountActionService = accountActionService;
     }
 
     // READ: Lấy danh sách người dùng
@@ -112,6 +115,7 @@ public class UserService {
         user.setAvatarUrl(request.avatarUrl());
         user.setBio(request.bio());
         user.setStatus("ACTIVE");
+        user.setEmailVerified(false);
 
         User savedUser = userRepository.save(user);
         Role defaultRole = roleRepository.findByName("USER")
@@ -147,6 +151,8 @@ public class UserService {
 
     private UserResponse updateProfile(
             User user, Long id, UserUpdateRequest request) {
+        String oldEmail = user.getEmail();
+        boolean emailChanged = !oldEmail.equalsIgnoreCase(request.email());
         if (userRepository.existsByUsernameAndIdNot(
                 request.username(), id)) {
 
@@ -165,12 +171,16 @@ public class UserService {
 
         user.setUsername(request.username());
         user.setEmail(request.email());
+        if (emailChanged) {
+            user.setEmailVerified(false);
+        }
 
         if (request.displayName() != null) {
             user.setDisplayName(request.displayName());
         }
 
-        if (request.avatarUrl() != null) {
+        if (request.avatarUrl() != null
+                && !isUploadedAvatarEndpoint(request.avatarUrl(), id)) {
             user.setAvatarUrl(request.avatarUrl());
         }
 
@@ -179,8 +189,17 @@ public class UserService {
         }
 
         User savedUser = userRepository.save(user);
+        if (emailChanged) {
+            accountActionService.notifyEmailChanged(oldEmail);
+            accountActionService.sendVerificationForUser(id);
+        }
 
         return userMapper.toResponse(savedUser);
+    }
+
+    private boolean isUploadedAvatarEndpoint(String avatarUrl, Long userId) {
+        String expectedPath = "/api/users/" + userId + "/avatar";
+        return avatarUrl.equals(expectedPath) || avatarUrl.endsWith(expectedPath);
     }
 
     // DELETE: Xóa người dùng

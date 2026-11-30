@@ -15,6 +15,7 @@ import com.comichub.dto.auth.LoginRequest;
 import com.comichub.dto.auth.LoginResponse;
 import com.comichub.dto.auth.LogoutRequest;
 import com.comichub.dto.auth.RefreshTokenRequest;
+import com.comichub.dto.auth.ChangePasswordRequest;
 import com.comichub.entity.User;
 import com.comichub.exception.RefreshTokenRejectedException;
 import com.comichub.repository.UserRepository;
@@ -25,9 +26,11 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 
@@ -38,6 +41,9 @@ public class AuthService {
     private final UserRepository userRepository;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
+    private final PasswordEncoder passwordEncoder;
+    private final AccountActionService accountActionService;
+    private final SubscriptionAccessService subscriptionAccessService;
     private final long expirationMs;
 
     public AuthService(
@@ -45,12 +51,18 @@ public class AuthService {
             UserRepository userRepository,
             JwtService jwtService,
             RefreshTokenService refreshTokenService,
+            PasswordEncoder passwordEncoder,
+            AccountActionService accountActionService,
+            SubscriptionAccessService subscriptionAccessService,
             @Value("${app.jwt.expiration-ms}") long expirationMs) {
 
         this.authenticationManager = authenticationManager;
         this.userRepository = userRepository;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
+        this.passwordEncoder = passwordEncoder;
+        this.accountActionService = accountActionService;
+        this.subscriptionAccessService = subscriptionAccessService;
         this.expirationMs = expirationMs;
     }
 
@@ -66,13 +78,9 @@ public class AuthService {
                         )
                 );
 
-        // Bước 2: Lấy thông tin tài khoản đã xác thực
-        UserDetails userDetails =
-                (UserDetails) authentication.getPrincipal();
-
         // Bước 3: Lấy entity User từ database
         User user = userRepository
-                .findByUsername(userDetails.getUsername())
+                .findByUsername(authentication.getName())
                 .orElseThrow(() -> new IllegalStateException(
                         "Không tìm thấy tài khoản sau khi xác thực"
                 ));
@@ -104,6 +112,35 @@ public class AuthService {
     }
 
     @Transactional
+    public LoginResponse changePassword(
+            ChangePasswordRequest request, String username) {
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new BadCredentialsException("Tài khoản không hợp lệ"));
+
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Mật khẩu hiện tại không chính xác");
+        }
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Mật khẩu mới phải khác mật khẩu hiện tại");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+        refreshTokenService.revokeAllActiveForUser(user.getId());
+
+        RefreshTokenService.IssuedRefreshToken refreshToken =
+                refreshTokenService.issue(user);
+        accountActionService.notifyPasswordChanged(user.getEmail());
+        return createTokenResponse(
+                user,
+                jwtService.generateAccessToken(user.getUsername()),
+                refreshToken.token(),
+                refreshToken.expiresIn());
+    }
+
+    @Transactional
     public void logout(LogoutRequest request, String username) {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new BadCredentialsException("Tài khoản không hợp lệ"));
@@ -123,6 +160,17 @@ public class AuthService {
                 refreshExpiresIn,
                 user.getId(),
                 user.getUsername(),
-                user.getDisplayName());
+                user.getDisplayName(),
+                responseAvatarUrl(user),
+                subscriptionAccessService.effectiveRoleNames(user.getId()));
+    }
+
+    private String responseAvatarUrl(User user) {
+        String avatarUrl = user.getAvatarUrl();
+        if (avatarUrl != null
+                && avatarUrl.startsWith("avatars/" + user.getId() + "/")) {
+            return "/api/users/" + user.getId() + "/avatar";
+        }
+        return avatarUrl;
     }
 }

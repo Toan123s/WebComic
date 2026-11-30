@@ -15,6 +15,14 @@ import com.comichub.dto.auth.LoginRequest;
 import com.comichub.dto.auth.LoginResponse;
 import com.comichub.dto.auth.LogoutRequest;
 import com.comichub.dto.auth.RefreshTokenRequest;
+import com.comichub.dto.auth.ChangePasswordRequest;
+import com.comichub.dto.auth.EmailAddressRequest;
+import com.comichub.dto.auth.EmailTokenRequest;
+import com.comichub.dto.auth.ResetPasswordRequest;
+import com.comichub.dto.auth.OAuthCodeRequest;
+import com.comichub.service.AccountActionService;
+import com.comichub.service.OAuthLoginCodeService;
+import com.comichub.service.OAuthProviderService;
 import com.comichub.service.AuthService;
 
 import jakarta.validation.Valid;
@@ -29,9 +37,19 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final AccountActionService accountActionService;
+    private final OAuthLoginCodeService oauthLoginCodeService;
+    private final OAuthProviderService oauthProviderService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(
+            AuthService authService,
+            AccountActionService accountActionService,
+            OAuthLoginCodeService oauthLoginCodeService,
+            OAuthProviderService oauthProviderService) {
         this.authService = authService;
+        this.accountActionService = accountActionService;
+        this.oauthLoginCodeService = oauthLoginCodeService;
+        this.oauthProviderService = oauthProviderService;
     }
 
     @PostMapping("/login")
@@ -47,6 +65,52 @@ public class AuthController {
     public ResponseEntity<LoginResponse> refresh(
             @Valid @RequestBody RefreshTokenRequest request) {
         return ResponseEntity.ok(authService.refresh(request));
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<LoginResponse> changePassword(
+            @Valid @RequestBody ChangePasswordRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(
+                authService.changePassword(request, authentication.getName()));
+    }
+
+    @PostMapping("/email/verify")
+    public ResponseEntity<Void> verifyEmail(@Valid @RequestBody EmailTokenRequest request) {
+        accountActionService.verifyEmail(request.token());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/email/verification/resend")
+    public ResponseEntity<Void> resendEmailVerification(
+            @Valid @RequestBody EmailAddressRequest request) {
+        accountActionService.resendVerification(request.email());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/password-reset/request")
+    public ResponseEntity<Void> requestPasswordReset(
+            @Valid @RequestBody EmailAddressRequest request) {
+        accountActionService.requestPasswordReset(request.email());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/password-reset/confirm")
+    public ResponseEntity<Void> resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request) {
+        accountActionService.resetPassword(request.token(), request.newPassword());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/oauth/exchange")
+    public ResponseEntity<LoginResponse> exchangeOAuthCode(
+            @Valid @RequestBody OAuthCodeRequest request) {
+        return ResponseEntity.ok(oauthLoginCodeService.exchange(request.code()));
+    }
+
+    @GetMapping("/oauth/providers")
+    public ResponseEntity<java.util.List<String>> oauthProviders() {
+        return ResponseEntity.ok(oauthProviderService.enabledProviders());
     }
 
     @PostMapping("/logout")
