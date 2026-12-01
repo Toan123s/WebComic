@@ -12,6 +12,7 @@
 package com.comichub.controller;
 
 import com.comichub.dto.user.UserCreateRequest;
+import com.comichub.dto.user.UserStatusUpdateRequest;
 import com.comichub.dto.user.UserUpdateRequest;
 import com.comichub.dto.user.UserResponse;
 import com.comichub.service.UserService;
@@ -94,6 +95,14 @@ public class UserController {
         return ResponseEntity.ok(
                 userService.updateUser(id, request)
         );
+    }
+
+    @PatchMapping("/{id}/status")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<UserResponse> updateUserStatus(
+            @PathVariable Long id,
+            @Valid @RequestBody UserStatusUpdateRequest request) {
+        return ResponseEntity.ok(userService.updateUserStatus(id, request));
     }
 
     @PutMapping("/me")

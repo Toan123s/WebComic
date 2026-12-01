@@ -2,9 +2,13 @@ package com.comichub.backend;
 
 import com.comichub.entity.Chapter;
 import com.comichub.entity.Comic;
+import com.comichub.entity.PaymentOrder;
+import com.comichub.entity.Subscription;
 import com.comichub.entity.User;
 import com.comichub.repository.ChapterRepository;
 import com.comichub.repository.ComicRepository;
+import com.comichub.repository.PaymentOrderRepository;
+import com.comichub.repository.SubscriptionRepository;
 import com.comichub.repository.UserRepository;
 import com.comichub.repository.UserRoleRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -45,6 +50,10 @@ class SecurityAuthorizationIntegrationTest {
     private ComicRepository comicRepository;
     @Autowired
     private ChapterRepository chapterRepository;
+    @Autowired
+    private PaymentOrderRepository paymentOrderRepository;
+    @Autowired
+    private SubscriptionRepository subscriptionRepository;
 
     private MockMvc mockMvc;
 
@@ -107,6 +116,74 @@ class SecurityAuthorizationIntegrationTest {
     void adminCanReadUserAdministration() throws Exception {
         mockMvc.perform(get("/api/users").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @Transactional
+    void adminCanBanUserAndOrdinaryUsersCannotChangeAccountStatus() throws Exception {
+        User target = saveUser("status-target");
+
+        mockMvc.perform(patch("/api/users/{id}/status", target.getId())
+                        .with(user("reader").roles("USER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"BANNED\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/users/{id}/status", target.getId())
+                        .with(user("admin").roles("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"BANNED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("BANNED"));
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "BANNED",
+                userRepository.findById(target.getId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    @Transactional
+    void adminAnalyticsReportsPaidOrdersAndSearchableUserStats() throws Exception {
+        User analyticsUser = saveUser("analytics-user");
+        LocalDateTime paidAt = LocalDateTime.now().minusDays(1);
+
+        PaymentOrder payment = new PaymentOrder();
+        payment.setUser(analyticsUser);
+        payment.setTxnRef("analytics-" + UUID.randomUUID());
+        payment.setPlanCode("CREATOR");
+        payment.setAmountVnd(49_900L);
+        payment.setStatus("PAID");
+        payment.setCreatedAt(paidAt);
+        payment.setPaidAt(paidAt);
+        payment.setExpiresAt(paidAt.plusMinutes(15));
+        paymentOrderRepository.saveAndFlush(payment);
+
+        Subscription subscription = new Subscription();
+        subscription.setUser(analyticsUser);
+        subscription.setPlanCode("CREATOR");
+        subscription.setStatus("ACTIVE");
+        subscription.setStartsAt(paidAt);
+        subscription.setExpiresAt(paidAt.plusDays(30));
+        subscription.setUpdatedAt(paidAt);
+        subscriptionRepository.saveAndFlush(subscription);
+
+        mockMvc.perform(get("/api/admin/analytics")
+                        .with(user("reader").roles("USER")))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/admin/analytics")
+                        .with(user("admin").roles("ADMIN"))
+                        .param("period", "LAST_7_DAYS")
+                        .param("query", analyticsUser.getUsername())
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.period").value("LAST_7_DAYS"))
+                .andExpect(jsonPath("$.users.totalElements").value(1))
+                .andExpect(jsonPath("$.users.content[0].username")
+                        .value(analyticsUser.getUsername()))
+                .andExpect(jsonPath("$.users.content[0].paidOrderCount").value(1))
+                .andExpect(jsonPath("$.users.content[0].amountPaidVnd").value(49_900))
+                .andExpect(jsonPath("$.users.content[0].email").doesNotExist());
     }
 
     @Test

@@ -30,5 +30,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmailAndIdNot(String email, Long id);
 
+    long countByStatus(String status);
 
 }

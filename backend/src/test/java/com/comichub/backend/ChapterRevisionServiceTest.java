@@ -186,6 +186,26 @@ class ChapterRevisionServiceTest {
     }
 
     @Test
+    void reorderRevisionPagesPersistsTheRequestedOrder() {
+        ChapterRevision revision = revision(31L, "DRAFT", author);
+        ChapterRevisionPage first = revisionPage(101L, revision, 1, "chapters/12/21/one.png");
+        ChapterRevisionPage second = revisionPage(102L, revision, 2, "chapters/12/21/two.png");
+        when(revisionRepository.findWithDetailsById(31L)).thenReturn(Optional.of(revision));
+        when(userRepository.findByUsername("author")).thenReturn(Optional.of(author));
+        when(revisionPageRepository.findByRevision_IdOrderByPageNumberAsc(31L))
+                .thenReturn(List.of(first, second));
+        when(revisionPageRepository.saveAllAndFlush(anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var result = chapterRevisionService.reorderPages(31L, List.of(102L, 101L));
+
+        assertEquals(List.of(102L, 101L), result.stream().map(
+                page -> page.id()).toList());
+        assertEquals(List.of(1, 2), result.stream().map(
+                page -> page.pageNumber()).toList());
+    }
+
+    @Test
     void databaseFailureDuringRevisionUploadRemovesUploadedFiles() throws Exception {
         chapterRevisionService = new ChapterRevisionService(
                 revisionRepository,

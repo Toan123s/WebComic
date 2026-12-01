@@ -13,6 +13,8 @@ public interface ComicRevisionRepository extends JpaRepository<ComicRevision, Lo
 
     boolean existsByComic_IdAndStatus(Long comicId, String status);
 
+    boolean existsByComic_IdAndCoverUrl(Long comicId, String coverUrl);
+
     @EntityGraph(attributePaths = {"comic", "comic.author", "submittedBy"})
     List<ComicRevision> findByStatusOrderBySubmittedAtAsc(String status);
 

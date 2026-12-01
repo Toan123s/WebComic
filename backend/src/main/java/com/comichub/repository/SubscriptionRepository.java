@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 public interface SubscriptionRepository extends JpaRepository<Subscription, Long> {
@@ -27,4 +28,23 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
             String planCode,
             String status,
             LocalDateTime now);
+
+    @Query("select count(distinct subscription.user.id) from Subscription subscription "
+            + "where subscription.status = 'ACTIVE' "
+            + "and subscription.startsAt <= :now and subscription.expiresAt > :now")
+    long countActiveSubscribers(@Param("now") LocalDateTime now);
+
+    @Query("select subscription.planCode as planCode, count(subscription.id) "
+            + "as activeSubscriptions from Subscription subscription "
+            + "where subscription.status = 'ACTIVE' "
+            + "and subscription.startsAt <= :now and subscription.expiresAt > :now "
+            + "group by subscription.planCode")
+    List<ActiveSubscriptionPlanProjection> countActiveSubscriptionsByPlan(
+            @Param("now") LocalDateTime now);
+
+    interface ActiveSubscriptionPlanProjection {
+        String getPlanCode();
+
+        Long getActiveSubscriptions();
+    }
 }

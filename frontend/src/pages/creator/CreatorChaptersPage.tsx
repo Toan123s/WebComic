@@ -9,7 +9,7 @@ import { creatorApi } from '../../services/api/creatorApi'
 import type { Chapter } from '../../types/chapter'
 import type { ComicSummary } from '../../types/comic'
 import { formatCount } from '../../utils/media'
-import { CreatorEmptyState, CreatorPage, CreatorStatus } from './CreatorComponents'
+import { CreatorEmptyState, CreatorNotice, CreatorPage, CreatorStatus } from './CreatorComponents'
 import { formatCreatorStatus } from './creatorUtils'
 import './CreatorStudio.css'
 
@@ -25,7 +25,9 @@ export function CreatorChaptersPage() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [loading, setLoading] = useState(true)
+  const [deletingChapterId, setDeletingChapterId] = useState<number | null>(null)
   const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
 
   const loadChapters = useCallback(async () => {
     setLoading(true)
@@ -53,6 +55,24 @@ export function CreatorChaptersPage() {
   useEffect(() => {
     void Promise.resolve().then(loadChapters)
   }, [loadChapters])
+
+  const deleteChapter = async (chapter: Chapter) => {
+    const message = chapter.status === 'PUBLISHED'
+      ? 'Ẩn mềm chapter này khỏi độc giả? Bản ghi vẫn được giữ lại.'
+      : 'Xóa chapter nháp này cùng các trang ảnh đã tải lên?'
+    if (!window.confirm(message)) return
+
+    setDeletingChapterId(chapter.id)
+    setActionError('')
+    try {
+      await creatorApi.deleteChapter(chapter.id)
+      setRows((current) => current.filter((row) => row.chapter.id !== chapter.id))
+    } catch (requestError) {
+      setActionError(getApiErrorMessage(requestError))
+    } finally {
+      setDeletingChapterId(null)
+    }
+  }
 
   const filteredRows = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
@@ -126,6 +146,7 @@ export function CreatorChaptersPage() {
               </label>
             </div>
           </header>
+          {actionError && <CreatorNotice tone="error">{actionError}</CreatorNotice>}
           {filteredRows.length === 0 ? (
             <CreatorEmptyState
               description="Thử đổi từ khóa hoặc trạng thái lọc."
@@ -149,7 +170,25 @@ export function CreatorChaptersPage() {
                   </div>
                   <div className="creator-row__actions">
                     <Link className="creator-button" to={`/studio/chapters/${chapter.id}/pages`}>Quản lý trang</Link>
+                    {chapter.status === 'PUBLISHED' && (
+                      <Link
+                        className="creator-button"
+                        to={`/studio/chapters/${chapter.id}/revisions`}
+                      >
+                        Bản sửa
+                      </Link>
+                    )}
                     <Link className="creator-button creator-button--primary" to={`/studio/chapters/${chapter.id}/edit`}>Mở chương</Link>
+                    {['DRAFT', 'REJECTED', 'PUBLISHED'].includes(chapter.status) && (
+                      <button
+                        className="creator-button creator-button--danger"
+                        disabled={deletingChapterId === chapter.id}
+                        onClick={() => void deleteChapter(chapter)}
+                        type="button"
+                      >
+                        {deletingChapterId === chapter.id ? 'Đang xóa...' : 'Xóa chương'}
+                      </button>
+                    )}
                   </div>
                 </article>
               ))}

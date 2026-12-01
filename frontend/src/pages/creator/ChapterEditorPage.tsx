@@ -176,9 +176,19 @@ export function ChapterEditorPage() {
               title="Chưa có truyện để chọn"
             />
           ) : chapter && !['DRAFT', 'REJECTED'].includes(chapter.status) ? (
-            <CreatorNotice>
-              Chỉ chương ở trạng thái nháp hoặc bị từ chối có thể được chỉnh sửa tại đây.
-            </CreatorNotice>
+            <>
+              <CreatorNotice>
+                Chỉ chương ở trạng thái nháp hoặc bị từ chối có thể được chỉnh sửa tại đây.
+              </CreatorNotice>
+              {chapter.status === 'PUBLISHED' && (
+                <Link
+                  className="creator-button"
+                  to={`/studio/chapters/${chapter.id}/revisions`}
+                >
+                  Quản lý bản sửa đã xuất bản
+                </Link>
+              )}
+            </>
           ) : (
             <form className="creator-form" onSubmit={(event) => void saveChapter(event)}>
               <div className="creator-form__grid">

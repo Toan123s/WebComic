@@ -6,6 +6,8 @@ import type {
   AdminChapter,
   AdminChapterRevision,
   AdminComment,
+  AdminAnalyticsPeriod,
+  AdminAnalyticsSummary,
   AdminComicRevision,
   AdminModerationLog,
   AdminPage,
@@ -38,6 +40,18 @@ export interface CategoryPayload {
 export const adminApi = {
   async getDashboard(): Promise<AdminDashboardSummary> {
     const { data } = await apiClient.get<AdminDashboardSummary>('/api/admin/dashboard')
+    return data
+  },
+
+  async getAnalytics(
+    period: AdminAnalyticsPeriod,
+    page: number,
+    size: number,
+    query: string,
+  ): Promise<AdminAnalyticsSummary> {
+    const { data } = await apiClient.get<AdminAnalyticsSummary>('/api/admin/analytics', {
+      params: { period, page, size, query: query || undefined },
+    })
     return data
   },
 
@@ -226,6 +240,16 @@ export const adminApi = {
     },
   ): Promise<UserProfile> {
     const { data } = await apiClient.put<UserProfile>(`/api/users/${id}`, payload)
+    return data
+  },
+
+  async updateUserStatus(
+    id: number,
+    status: 'ACTIVE' | 'BANNED',
+  ): Promise<UserProfile> {
+    const { data } = await apiClient.patch<UserProfile>(`/api/users/${id}/status`, {
+      status,
+    })
     return data
   },
 

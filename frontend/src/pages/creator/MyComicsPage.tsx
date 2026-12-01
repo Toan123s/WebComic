@@ -7,7 +7,7 @@ import { getApiErrorMessage } from '../../services/api/apiClient'
 import { creatorApi } from '../../services/api/creatorApi'
 import type { ComicSummary } from '../../types/comic'
 import { formatCount } from '../../utils/media'
-import { CreatorEmptyState, CreatorPage, CreatorStatus } from './CreatorComponents'
+import { CreatorEmptyState, CreatorNotice, CreatorPage, CreatorStatus } from './CreatorComponents'
 import './CreatorStudio.css'
 
 export function MyComicsPage() {
@@ -15,7 +15,9 @@ export function MyComicsPage() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [loading, setLoading] = useState(true)
+  const [deletingComicId, setDeletingComicId] = useState<number | null>(null)
   const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
 
   const loadComics = useCallback(async () => {
     await Promise.resolve()
@@ -33,6 +35,24 @@ export function MyComicsPage() {
   useEffect(() => {
     void Promise.resolve().then(loadComics)
   }, [loadComics])
+
+  const deleteComic = async (comic: ComicSummary) => {
+    if (!window.confirm(
+      `Xóa mềm truyện “${comic.title}”? Truyện sẽ không còn hiển thị công khai.`,
+    )) {
+      return
+    }
+    setDeletingComicId(comic.id)
+    setActionError('')
+    try {
+      await creatorApi.deleteComic(comic.id)
+      setComics((current) => current.filter((item) => item.id !== comic.id))
+    } catch (requestError) {
+      setActionError(getApiErrorMessage(requestError))
+    } finally {
+      setDeletingComicId(null)
+    }
+  }
 
   const filteredComics = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
@@ -67,6 +87,7 @@ export function MyComicsPage() {
         />
       ) : (
         <section className="creator-panel">
+          {actionError && <CreatorNotice tone="error">{actionError}</CreatorNotice>}
           <div className="creator-panel__heading creator-comics-toolbar">
             <div>
               <h2>{formatCount(comics.length)} tác phẩm</h2>
@@ -130,6 +151,14 @@ export function MyComicsPage() {
                       <Link className="creator-button" to={`/studio/chapters/new?comicId=${comic.id}`}>
                         Thêm chương
                       </Link>
+                      <button
+                        className="creator-button creator-button--danger"
+                        disabled={deletingComicId === comic.id}
+                        onClick={() => void deleteComic(comic)}
+                        type="button"
+                      >
+                        {deletingComicId === comic.id ? 'Đang xóa...' : 'Xóa truyện'}
+                      </button>
                     </div>
                   </div>
                 </article>

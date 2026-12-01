@@ -20,6 +20,8 @@ export function ChapterPagesPage() {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
+  const [savingOrder, setSavingOrder] = useState(false)
+  const [orderDirty, setOrderDirty] = useState(false)
   const [deletingPageId, setDeletingPageId] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -42,6 +44,7 @@ export function ChapterPagesPage() {
       ])
       setChapter(chapterData)
       setPages([...pageData].sort((left, right) => left.pageNumber - right.pageNumber))
+      setOrderDirty(false)
     } catch (requestError) {
       setError(getApiErrorMessage(requestError))
     } finally {
@@ -75,8 +78,39 @@ export function ChapterPagesPage() {
     })
   }
 
+  const moveSavedPage = (index: number, direction: -1 | 1) => {
+    setPages((current) => {
+      const target = index + direction
+      if (target < 0 || target >= current.length) return current
+      const reordered = [...current]
+      ;[reordered[index], reordered[target]] = [reordered[target], reordered[index]]
+      return reordered
+    })
+    setOrderDirty(true)
+    setNotice('')
+  }
+
+  const savePageOrder = async () => {
+    setSavingOrder(true)
+    setError('')
+    setNotice('')
+    try {
+      const ordered = await creatorApi.reorderChapterPages(
+        chapterId,
+        pages.map((page) => page.id),
+      )
+      setPages(ordered)
+      setOrderDirty(false)
+      setNotice('Thứ tự trang đã được lưu.')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError))
+    } finally {
+      setSavingOrder(false)
+    }
+  }
+
   const uploadFiles = async () => {
-    if (!selectedFiles.length) return
+    if (!selectedFiles.length || orderDirty) return
     setUploading(true)
     setError('')
     setNotice('')
@@ -93,6 +127,7 @@ export function ChapterPagesPage() {
   }
 
   const deletePage = async (page: ChapterPage) => {
+    if (orderDirty) return
     if (!window.confirm(`Xóa trang ${page.pageNumber} khỏi chương này?`)) return
     setDeletingPageId(page.id)
     setError('')
@@ -129,6 +164,11 @@ export function ChapterPagesPage() {
         <>
           {error && <CreatorNotice tone="error">{error}</CreatorNotice>}
           {notice && <CreatorNotice tone="success">{notice}</CreatorNotice>}
+          {orderDirty && (
+            <CreatorNotice>
+              Thứ tự trang đã thay đổi nhưng chưa lưu. Hãy lưu thứ tự trước khi tải thêm hoặc xóa trang.
+            </CreatorNotice>
+          )}
           {canEditPages ? (
             <CreatorPanel
               description="Các tệp đang chọn chỉ là lựa chọn cục bộ; chúng chưa được tải lên hoặc lưu."
@@ -188,7 +228,7 @@ export function ChapterPagesPage() {
                   <div className="creator-form__footer">
                     <button
                       className="creator-button creator-button--primary"
-                      disabled={uploading}
+                      disabled={uploading || orderDirty}
                       onClick={() => void uploadFiles()}
                       type="button"
                     >
@@ -205,7 +245,7 @@ export function ChapterPagesPage() {
           )}
 
           <CreatorPanel
-            description={`${pages.length} trang đã được API xác nhận lưu.`}
+            description={`${pages.length} trang đã được API xác nhận lưu. Có thể sắp xếp lại trước khi gửi duyệt.`}
             heading="Trang đã lưu"
           >
             {pages.length === 0 ? (
@@ -214,27 +254,61 @@ export function ChapterPagesPage() {
                 title="Chưa có trang ảnh"
               />
             ) : (
-              <div className="creator-page-grid">
-                {pages.map((page) => (
+              <>
+                {canEditPages && orderDirty && (
+                  <div className="creator-form__footer">
+                    <button
+                      className="creator-button creator-button--primary"
+                      disabled={savingOrder || uploading || deletingPageId !== null}
+                      onClick={() => void savePageOrder()}
+                      type="button"
+                    >
+                      {savingOrder ? 'Đang lưu thứ tự...' : 'Lưu thứ tự trang'}
+                    </button>
+                  </div>
+                )}
+                <div className="creator-page-grid">
+                {pages.map((page, index) => (
                   <article className="creator-page-card" key={page.id}>
                     <img alt={`Trang ${page.pageNumber}`} src={chapterApi.imageUrl(page.imageUrl)} />
                     <div className="creator-page-card__caption">
                       <span>Trang {page.pageNumber}</span>
                       {canEditPages && (
-                        <button
-                          aria-label={`Xóa trang ${page.pageNumber}`}
-                          className="creator-button creator-button--danger"
-                          disabled={deletingPageId === page.id}
-                          onClick={() => void deletePage(page)}
-                          type="button"
-                        >
-                          {deletingPageId === page.id ? 'Đang xóa...' : 'Xóa'}
-                        </button>
+                        <div className="creator-page-card__actions">
+                          <button
+                            aria-label={`Chuyển trang ${page.pageNumber} lên`}
+                            className="creator-button"
+                            disabled={index === 0 || savingOrder || uploading || deletingPageId !== null}
+                            onClick={() => moveSavedPage(index, -1)}
+                            type="button"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            aria-label={`Chuyển trang ${page.pageNumber} xuống`}
+                            className="creator-button"
+                            disabled={index === pages.length - 1 || savingOrder || uploading || deletingPageId !== null}
+                            onClick={() => moveSavedPage(index, 1)}
+                            type="button"
+                          >
+                            ↓
+                          </button>
+                          <button
+                            aria-label={`Xóa trang ${page.pageNumber}`}
+                            className="creator-button creator-button--danger"
+                            disabled={deletingPageId === page.id || orderDirty || savingOrder || uploading}
+                            onClick={() => void deletePage(page)}
+                            type="button"
+                          >
+                            {deletingPageId === page.id ? 'Đang xóa...' : 'Xóa'}
+                          </button>
+                        </div>
                       )}
                     </div>
                   </article>
                 ))}
-              </div>
+                </div>
+              </>
             )}
           </CreatorPanel>
         </>

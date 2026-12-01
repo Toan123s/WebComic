@@ -1,6 +1,6 @@
 import { apiClient } from './apiClient'
-import type { Category, Comic, ComicSummary } from '../../types/comic'
-import type { Chapter, ChapterPage } from '../../types/chapter'
+import type { Category, Comic, ComicRevision, ComicSummary } from '../../types/comic'
+import type { Chapter, ChapterPage, ChapterRevision } from '../../types/chapter'
 
 export interface ComicWriteRequest {
   title: string
@@ -16,13 +16,17 @@ export interface ChapterWriteRequest {
 
 export interface ComicEditResult {
   comic: Comic
-  pendingRevision: unknown | null
+  pendingRevision: ComicRevision | null
 }
 
 export const creatorApi = {
   async listMyComics(): Promise<ComicSummary[]> {
     const { data } = await apiClient.get<ComicSummary[]>('/api/comics/mine')
     return data
+  },
+
+  async deleteComic(id: number): Promise<void> {
+    await apiClient.delete(`/api/comics/${id}`)
   },
 
   async getComic(id: number): Promise<Comic> {
@@ -37,6 +41,31 @@ export const creatorApi = {
 
   async updateComic(id: number, request: ComicWriteRequest): Promise<ComicEditResult> {
     const { data } = await apiClient.patch<ComicEditResult>(`/api/comics/${id}`, request)
+    return data
+  },
+
+  async uploadComicCover(
+    id: number,
+    file: File,
+    request?: Partial<ComicWriteRequest>,
+  ): Promise<ComicEditResult> {
+    const formData = new FormData()
+    formData.append('file', file)
+    if (request) {
+      formData.append('request', new Blob([JSON.stringify(request)], {
+        type: 'application/json',
+      }))
+    }
+    const { data } = await apiClient.post<ComicEditResult>(
+      `/api/comics/${id}/cover`,
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    )
+    return data
+  },
+
+  async listComicRevisions(id: number): Promise<ComicRevision[]> {
+    const { data } = await apiClient.get<ComicRevision[]>(`/api/comics/${id}/revisions`)
     return data
   },
 
@@ -100,5 +129,86 @@ export const creatorApi = {
 
   async deleteChapterPage(pageId: number): Promise<void> {
     await apiClient.delete(`/api/chapter-pages/${pageId}`)
+  },
+
+  async reorderChapterPages(chapterId: number, pageIds: number[]): Promise<ChapterPage[]> {
+    const { data } = await apiClient.put<ChapterPage[]>(
+      `/api/chapters/${chapterId}/pages/order`,
+      { pageIds },
+    )
+    return data
+  },
+
+  async deleteChapter(id: number): Promise<void> {
+    await apiClient.delete(`/api/chapters/${id}`)
+  },
+
+  async listChapterRevisions(chapterId: number): Promise<ChapterRevision[]> {
+    const { data } = await apiClient.get<ChapterRevision[]>(
+      `/api/chapters/${chapterId}/revisions`,
+    )
+    return data
+  },
+
+  async createChapterRevision(
+    chapterId: number,
+    request?: { chapterNumber?: number; title?: string | null },
+  ): Promise<ChapterRevision> {
+    const { data } = await apiClient.post<ChapterRevision>(
+      `/api/chapters/${chapterId}/revisions`,
+      request ?? {},
+    )
+    return data
+  },
+
+  async updateChapterRevision(
+    revisionId: number,
+    request: { chapterNumber?: number; title?: string | null },
+  ): Promise<ChapterRevision> {
+    const { data } = await apiClient.patch<ChapterRevision>(
+      `/api/chapter-revisions/${revisionId}`,
+      request,
+    )
+    return data
+  },
+
+  async uploadChapterRevisionPages(
+    revisionId: number,
+    files: File[],
+  ): Promise<ChapterPage[]> {
+    const formData = new FormData()
+    files.forEach((file) => formData.append('files', file))
+    const { data } = await apiClient.post<ChapterPage[]>(
+      `/api/chapter-revisions/${revisionId}/pages`,
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    )
+    return data
+  },
+
+  async deleteChapterRevisionPage(pageId: number): Promise<void> {
+    await apiClient.delete(`/api/chapter-revision-pages/${pageId}`)
+  },
+
+  async reorderChapterRevisionPages(
+    revisionId: number,
+    pageIds: number[],
+  ): Promise<ChapterPage[]> {
+    const { data } = await apiClient.put<ChapterPage[]>(
+      `/api/chapter-revisions/${revisionId}/pages/order`,
+      { pageIds },
+    )
+    return data
+  },
+
+  async deleteChapterRevision(revisionId: number): Promise<void> {
+    await apiClient.delete(`/api/chapter-revisions/${revisionId}`)
+  },
+
+  async submitChapterRevision(revisionId: number): Promise<ChapterRevision> {
+    const { data } = await apiClient.post<ChapterRevision>(
+      `/api/chapter-revisions/${revisionId}/submit`,
+    )
+    return data
   },
 }

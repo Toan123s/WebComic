@@ -19,17 +19,23 @@ import com.comichub.repository.ComicRepository;
 import com.comichub.repository.ComicRevisionRepository;
 import com.comichub.repository.ModerationLogRepository;
 import com.comichub.repository.UserRepository;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.text.Normalizer;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -38,6 +44,7 @@ import java.util.Objects;
 @Transactional(readOnly = true)
 public class ComicService {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(ComicService.class);
     private static final String DRAFT = "DRAFT";
     private static final String PENDING = "PENDING";
     private static final String APPROVED = "APPROVED";
@@ -50,6 +57,8 @@ public class ComicService {
     private final UserRepository userRepository;
     private final ComicMapper comicMapper;
     private final ComicRevisionMapper comicRevisionMapper;
+    private final FileStorageService fileStorageService;
+    private final S3StorageService s3StorageService;
 
     public ComicService(
             ComicRepository comicRepository,
@@ -57,13 +66,17 @@ public class ComicService {
             ModerationLogRepository moderationLogRepository,
             UserRepository userRepository,
             ComicMapper comicMapper,
-            ComicRevisionMapper comicRevisionMapper) {
+            ComicRevisionMapper comicRevisionMapper,
+            FileStorageService fileStorageService,
+            S3StorageService s3StorageService) {
         this.comicRepository = comicRepository;
         this.comicRevisionRepository = comicRevisionRepository;
         this.moderationLogRepository = moderationLogRepository;
         this.userRepository = userRepository;
         this.comicMapper = comicMapper;
         this.comicRevisionMapper = comicRevisionMapper;
+        this.fileStorageService = fileStorageService;
+        this.s3StorageService = s3StorageService;
     }
 
     public List<ComicSummaryResponse> getPublicComics() {
@@ -203,6 +216,83 @@ public class ComicService {
         comic.setIsDeleted(false);
 
         return comicMapper.toResponse(comicRepository.save(comic));
+    }
+
+    @Transactional
+    public ComicEditResponse uploadCover(
+            Long id, MultipartFile file, ComicUpdateRequest request) {
+        validateId(id);
+        Comic comic = findComicById(id);
+        validateOwnership(comic);
+        validateNotDeleted(comic);
+        if (request != null) {
+            validateUpdateTitle(request.title());
+        }
+
+        boolean published = PUBLISHED.equals(comic.getModerationStatus());
+        if (published) {
+            if (comicRevisionRepository.existsByComic_IdAndStatus(id, PENDING)) {
+                throw new DuplicateResourceException(
+                        "Truyện đã có bản sửa đang chờ kiểm duyệt");
+            }
+        } else if (!DRAFT.equals(comic.getModerationStatus())
+                && !REJECTED.equals(comic.getModerationStatus())) {
+            throw new DuplicateResourceException("Truyện hiện không thể chỉnh sửa");
+        }
+
+        FileStorageService.ValidatedImage image = fileStorageService.validate(file);
+        String objectKey = s3StorageService.createComicCoverKey(id, image.extension());
+        String fileName = objectKey.substring(objectKey.lastIndexOf('/') + 1);
+        String coverUrl = "/api/comics/" + id + "/cover/" + fileName;
+        List<String> uploadedKeys = new ArrayList<>();
+        deleteUploadsOnRollback(uploadedKeys);
+        uploadedKeys.add(objectKey);
+        s3StorageService.upload(objectKey, image);
+
+        if (published) {
+            ComicUpdateRequest revisionRequest = new ComicUpdateRequest(
+                    request == null ? null : request.title(),
+                    request == null ? null : request.description(),
+                    coverUrl,
+                    request == null ? null : request.publicationStatus());
+            ComicRevision revision = createRevision(
+                    comic, revisionRequest, getCurrentUser());
+            ComicRevision savedRevision = comicRevisionRepository.save(revision);
+            return new ComicEditResponse(
+                    comicMapper.toResponse(comic),
+                    comicRevisionMapper.toResponse(savedRevision));
+        }
+
+        String oldCoverUrl = comic.getCoverUrl();
+        if (request != null) {
+            applyChanges(comic, request);
+        }
+        comic.setCoverUrl(coverUrl);
+        Comic savedComic = comicRepository.save(comic);
+        deleteReplacedCoverAfterCommit(id, oldCoverUrl, coverUrl);
+        return new ComicEditResponse(comicMapper.toResponse(savedComic), null);
+    }
+
+    public String getCoverImageUrl(Long id, String fileName) {
+        validateId(id);
+        String objectKey;
+        try {
+            objectKey = s3StorageService.comicCoverObjectKey(id, fileName);
+        } catch (IllegalArgumentException exception) {
+            throw new ResourceNotFoundException("Không tìm thấy ảnh bìa");
+        }
+
+        Comic comic = findComicById(id);
+        validateNotDeleted(comic);
+        String coverUrl = "/api/comics/" + id + "/cover/" + fileName;
+        boolean attachedToComic = Objects.equals(comic.getCoverUrl(), coverUrl)
+                || comicRevisionRepository.findByComic_IdOrderBySubmittedAtDesc(id)
+                        .stream()
+                        .anyMatch(revision -> Objects.equals(revision.getCoverUrl(), coverUrl));
+        if (!attachedToComic) {
+            throw new ResourceNotFoundException("Không tìm thấy ảnh bìa");
+        }
+        return s3StorageService.createPresignedGetUrl(objectKey);
     }
 
     @Transactional
@@ -364,6 +454,7 @@ public class ComicService {
         ComicRevision revision = findPendingRevision(revisionId);
         Comic comic = revision.getComic();
         validateNotDeleted(comic);
+        String oldCoverUrl = comic.getCoverUrl();
 
         User moderator = getCurrentUser();
         rejectSelfModeration(comic, moderator);
@@ -383,6 +474,8 @@ public class ComicService {
         revision.setReviewedAt(now);
         comicRepository.save(comic);
         ComicRevision savedRevision = comicRevisionRepository.save(revision);
+        deleteReplacedCoverAfterCommit(
+                comic.getId(), oldCoverUrl, revision.getCoverUrl());
         recordModeration(comic, moderator, "APPROVE", "Duyệt bản cập nhật", now);
         return comicRevisionMapper.toResponse(savedRevision);
     }
@@ -460,6 +553,65 @@ public class ComicService {
         }
         if (request.publicationStatus() != null) {
             comic.setPublicationStatus(request.publicationStatus());
+        }
+    }
+
+    private void deleteUploadsOnRollback(List<String> objectKeys) {
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        if (status != STATUS_COMMITTED) {
+                            objectKeys.forEach(ComicService.this::deleteFileAndLogFailure);
+                        }
+                    }
+                });
+    }
+
+    private void deleteReplacedCoverAfterCommit(
+            Long comicId, String oldCoverUrl, String newCoverUrl) {
+        if (Objects.equals(oldCoverUrl, newCoverUrl)) {
+            return;
+        }
+        String oldObjectKey = comicCoverObjectKeyFromUrl(comicId, oldCoverUrl);
+        if (oldObjectKey == null) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        if (status == STATUS_COMMITTED) {
+                            deleteFileAndLogFailure(oldObjectKey);
+                        }
+                    }
+                });
+    }
+
+    private String comicCoverObjectKeyFromUrl(Long comicId, String coverUrl) {
+        if (coverUrl == null) {
+            return null;
+        }
+        String prefix = "/api/comics/" + comicId + "/cover/";
+        if (!coverUrl.startsWith(prefix)) {
+            return null;
+        }
+        String fileName = coverUrl.substring(prefix.length());
+        try {
+            return s3StorageService.comicCoverObjectKey(comicId, fileName);
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+    }
+
+    private void deleteFileAndLogFailure(String objectKey) {
+        try {
+            s3StorageService.delete(objectKey);
+        } catch (RuntimeException exception) {
+            LOGGER.error(
+                    "Xóa S3 cover thất bại; dùng Object Key này để retry thủ công: {}",
+                    objectKey,
+                    exception);
         }
     }
 

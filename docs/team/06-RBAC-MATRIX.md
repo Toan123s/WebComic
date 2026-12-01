@@ -19,6 +19,7 @@ HTTP status: anonymous tới API riêng tư `401`; authenticated nhưng thiếu 
 | GET | `/api/users` | `ADMIN` | Danh sách tài khoản chỉ dành cho admin | `SecurityAuthorizationIntegrationTest`, `UserServiceTest` |
 | GET | `/api/users/{id}` | Authenticated; user chính chủ hoặc `ADMIN` | Người khác bị `403` | `UserServiceTest`; chưa có MVC owner test |
 | PUT | `/api/users/{id}` | Authenticated; user chính chủ hoặc `ADMIN` | DTO chỉ cập nhật username/email/profile, không có role/status/password | Service kiểm tra ownership; chưa có MVC owner test |
+| PATCH | `/api/users/{id}/status` | `ADMIN` | Chỉ nhận `ACTIVE`/`BANNED`; không tự khóa hoặc khóa ADMIN cuối cùng đang hoạt động | `UserServiceTest`, `SecurityAuthorizationIntegrationTest` |
 | DELETE | `/api/users/{id}` | `ADMIN` | Chỉ admin xóa tài khoản | `SecurityAuthorizationIntegrationTest` kiểm tra role list; chưa có delete MVC test |
 | GET/PUT | `/api/users/me` | Authenticated | Luôn thao tác trên tài khoản lấy từ principal; profile DTO không đổi role/status/password | `SecurityAuthorizationIntegrationTest` (SQL Server) |
 | POST | `/api/reader/ai/chat` | Authenticated; cần gói `READER_AI` hoặc `CREATOR` còn hạn | Không lưu hội thoại; context chỉ gồm comic PUBLISHED, model recommendation IDs được đối chiếu catalog; hết quyền trả `402` | `ReaderAiServiceTest`, `SubscriptionAccessServiceTest`; chưa có Gemini live test |
@@ -35,6 +36,8 @@ HTTP status: anonymous tới API riêng tư `401`; authenticated nhưng thiếu 
 | GET | `/api/comics/{id}/revisions` | Authenticated; owner/`MODERATOR`/`ADMIN` | Người khác bị `403`; comic đã xóa không truy cập | Service rule; chưa có MVC status test |
 | POST | `/api/comics` | `AUTHOR` | Author lấy từ SecurityContext; tạo `DRAFT` | `ComicServiceTest`, `SecurityAuthorizationIntegrationTest` |
 | PATCH | `/api/comics/{id}` | `AUTHOR` sở hữu comic | Draft/rejected sửa trực tiếp; published tạo revision pending; pending không sửa | `ComicServiceTest` |
+| POST | `/api/comics/{id}/cover` | Owner `AUTHOR` | Kiểm tra ảnh và lưu trên S3 private; published lưu cover vào revision chờ duyệt | `ComicServiceTest` |
+| GET | `/api/comics/{id}/cover/{fileName}` | Public qua URL bìa đã gắn với comic/revision | Chỉ trả redirect cho file key được lưu; S3 bucket private | Service guard |
 | POST | `/api/comics/{id}/submit` | `AUTHOR` sở hữu comic | Chỉ `DRAFT`/`REJECTED` chuyển `PENDING` | `SecurityAuthorizationIntegrationTest` (SQL Server, owner/non-owner) |
 | PATCH | `/api/comics/{id}/publish` | `ADMIN` | Chỉ `APPROVED` chuyển `PUBLISHED`; AUTHOR/MODERATOR không publish | `ComicServiceTest`, `SecurityAuthorizationIntegrationTest` |
 | DELETE | `/api/comics/{id}` | Owner `AUTHOR` hoặc `ADMIN` | Xóa mềm; non-owner bị `403` | Service guard; chưa có MVC owner test |
@@ -50,6 +53,7 @@ HTTP status: anonymous tới API riêng tư `401`; authenticated nhưng thiếu 
 | DELETE | `/api/chapters/{id}` | Owner `AUTHOR` hoặc `ADMIN` | Pending không xóa; published ẩn mềm | Service guard; chưa có role MVC test |
 | GET | `/api/chapters/{chapterId}/pages` | Public hoặc owner/`MODERATOR`/`ADMIN` | Phụ thuộc khả năng truy cập chapter cha | `ChapterPageServiceTest` |
 | POST | `/api/chapters/{chapterId}/pages` | Owner `AUTHOR` | Chapter `DRAFT`/`REJECTED`; chapter cha phải thuộc comic của owner | `ChapterPageServiceTest` |
+| PUT | `/api/chapters/{chapterId}/pages/order` | Owner `AUTHOR` | Đổi thứ tự chính xác toàn bộ trang; chapter phải `DRAFT`/`REJECTED` | `ChapterPageServiceTest` |
 | DELETE | `/api/chapter-pages/{pageId}` | Owner `AUTHOR` | Chỉ chapter `DRAFT`/`REJECTED`; không thao tác trang của owner khác | `ChapterPageServiceTest` |
 | GET | `/api/chapter-pages/{pageId}/image` | Public hoặc owner/`MODERATOR`/`ADMIN` | Kiểm tra quyền qua chapter cha; đường dẫn file không lộ | `ChapterPageServiceTest` |
 | GET | `/api/moderation/comics/pending` | `MODERATOR` hoặc `ADMIN` | Chỉ nội dung chờ kiểm duyệt | `ComicServiceTest`; chưa có MVC role test |
@@ -66,6 +70,7 @@ HTTP status: anonymous tới API riêng tư `401`; authenticated nhưng thiếu 
 | GET | `/api/chapters/{chapterId}/revisions` | Owner `AUTHOR`, `MODERATOR`, `ADMIN` | Chỉ người có quyền quản lý xem lịch sử snapshot | `ChapterRevisionServiceTest` |
 | PATCH | `/api/chapter-revisions/{revisionId}` | Owner `AUTHOR` | Chỉ revision DRAFT | `ChapterRevisionServiceTest` |
 | POST | `/api/chapter-revisions/{revisionId}/pages` | Owner `AUTHOR` | Thêm ảnh vào revision DRAFT; file mới dọn nếu transaction rollback | `ChapterRevisionServiceTest` |
+| PUT | `/api/chapter-revisions/{revisionId}/pages/order` | Owner `AUTHOR` | Đổi thứ tự chính xác toàn bộ trang thuộc revision DRAFT | `ChapterRevisionServiceTest` |
 | DELETE | `/api/chapter-revision-pages/{pageId}` | Owner `AUTHOR` | Chỉ xóa trang snapshot DRAFT, đánh lại số trang | `ChapterRevisionServiceTest` |
 | DELETE | `/api/chapter-revisions/{revisionId}` | Owner `AUTHOR` | Chỉ xóa revision DRAFT | `ChapterRevisionServiceTest` |
 | POST | `/api/chapter-revisions/{revisionId}/submit` | Owner `AUTHOR` | Cần ít nhất một trang; revision chuyển PENDING | `ChapterRevisionServiceTest` |
@@ -76,6 +81,7 @@ HTTP status: anonymous tới API riêng tư `401`; authenticated nhưng thiếu 
 | GET | `/api/admin/users/{userId}/roles` | `ADMIN` | Đọc role hiện tại theo user | `RoleServiceTest` |
 | PUT | `/api/admin/users/{userId}/roles` | `ADMIN` | Thay toàn bộ role; chặn role lạ và gỡ ADMIN cuối cùng | `RoleServiceTest` |
 | GET | `/api/admin/moderation-logs` | `ADMIN` | Phân trang, lọc theo comic/chapter/moderator/action | `ModerationLogServiceTest` |
+| GET | `/api/admin/analytics` | `ADMIN` | Tổng hợp đơn PAID, đăng ký user, thuê bao ACTIVE; có lọc kỳ và phân trang user; không trả email | `AdminAnalyticsServiceTest`, `SecurityAuthorizationIntegrationTest` |
 | GET/POST | `/api/bookmarks` | Authenticated `USER` hoặc `AUTHOR` | Chỉ dữ liệu user hiện tại; thêm được comic public; duplicate trả `409` | `BookmarkServiceTest`, SQL Server `BackendApplicationTests` |
 | DELETE | `/api/bookmarks/{id}` | Authenticated `USER` hoặc `AUTHOR` | Chỉ xóa bookmark user hiện tại | `BookmarkServiceTest` |
 | GET | `/api/reading-history` | Authenticated `USER` hoặc `AUTHOR` | Chỉ tiến độ user hiện tại; không trả nội dung đã ẩn/unpublished | `ReadingHistoryServiceTest` |
@@ -107,7 +113,7 @@ Các route sau chưa có mapping HTTP:
 
 - API profile `/me`, upload tổng quát và các route quản trị khác trong API contract cũ.
 
-Đăng ký chỉ gán role `USER`; ADMIN dùng `/api/admin/users/{userId}/roles` để thay toàn bộ role, với các bảo vệ chống gỡ/xóa ADMIN cuối cùng đang hoạt động.
+Đăng ký chỉ gán role `USER`; ADMIN dùng `/api/admin/users/{userId}/roles` để thay toàn bộ role và `/api/users/{id}/status` để khóa/mở khóa tài khoản. Hệ thống bảo vệ ADMIN cuối cùng đang hoạt động khi đổi role, khóa hoặc xóa.
 
 Report có trạng thái `OPEN → IN_PROGRESS → RESOLVED/REJECTED`; migration `005_report_moderation_workflow.sql` chuyển giá trị `DISMISSED` cũ sang `REJECTED`. Comment dùng trạng thái `PENDING`, `VISIBLE`, `REJECTED`, `HIDDEN`, `DELETED`.
 

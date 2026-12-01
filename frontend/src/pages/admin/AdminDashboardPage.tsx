@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { AdminEmpty, AdminError, AdminLoading, AdminMetric, AdminPage } from '../../components/admin/AdminPrimitives'
 import { adminApi } from '../../services/api/adminApi'
 import type { AdminDashboardSummary } from '../../types/admin'
+import { AdminAnalyticsPanel } from './AdminAnalyticsPanel'
 import './admin.css'
 
 export function AdminDashboardPage() {
@@ -36,13 +37,14 @@ export function AdminDashboardPage() {
   return (
     <AdminPage
       title="Tổng quan"
-      description="Nắm nhanh nội dung cần kiểm duyệt và các công việc quản trị đang chờ xử lý."
+      description="Theo dõi doanh thu, tăng trưởng người dùng và các công việc quản trị cần xử lý."
       actions={
         <button className="admin-button" onClick={() => setAttempt((value) => value + 1)} type="button">
           Làm mới
         </button>
       }
     >
+      <AdminAnalyticsPanel key={attempt} />
       {loading && <AdminLoading label="Đang tải số liệu quản trị…" />}
       {!loading && error !== null && <AdminError error={error} onRetry={() => setAttempt((value) => value + 1)} />}
       {!loading && error === null && !summary && (

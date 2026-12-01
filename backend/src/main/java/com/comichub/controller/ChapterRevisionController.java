@@ -4,6 +4,7 @@ import com.comichub.dto.chapter.ChapterPageResponse;
 import com.comichub.dto.chapter.ChapterRevisionCreateRequest;
 import com.comichub.dto.chapter.ChapterRevisionResponse;
 import com.comichub.dto.chapter.ChapterRevisionUpdateRequest;
+import com.comichub.dto.chapter.PageOrderRequest;
 import com.comichub.service.ChapterRevisionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -68,6 +70,15 @@ public class ChapterRevisionController {
             @RequestParam("files") @NotEmpty List<MultipartFile> files) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(chapterRevisionService.uploadPages(revisionId, files));
+    }
+
+    @PutMapping("/api/chapter-revisions/{revisionId}/pages/order")
+    @PreAuthorize("hasRole('AUTHOR')")
+    public ResponseEntity<List<ChapterPageResponse>> reorderPages(
+            @PathVariable Long revisionId,
+            @Valid @RequestBody PageOrderRequest request) {
+        return ResponseEntity.ok(
+                chapterRevisionService.reorderPages(revisionId, request.pageIds()));
     }
 
     @DeleteMapping("/api/chapter-revision-pages/{pageId}")

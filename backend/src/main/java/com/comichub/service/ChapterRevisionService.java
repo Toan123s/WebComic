@@ -33,8 +33,10 @@ import org.springframework.web.multipart.MultipartFile;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -180,6 +182,31 @@ public class ChapterRevisionService {
         return revisionPageRepository.saveAllAndFlush(newPages).stream()
                 .map(this::toPageResponse)
                 .toList();
+    }
+
+    @Transactional
+    public List<ChapterPageResponse> reorderPages(
+            Long revisionId, List<Long> pageIds) {
+        requireOwnedDraft(revisionId);
+        List<ChapterRevisionPage> pages = revisionPageRepository
+                .findByRevision_IdOrderByPageNumberAsc(revisionId);
+        if (pageIds == null || pageIds.size() != pages.size()
+                || new HashSet<>(pageIds).size() != pageIds.size()) {
+            throw new IllegalArgumentException(
+                    "Thứ tự trang phải chứa mỗi trang hiện có đúng một lần");
+        }
+
+        Map<Long, ChapterRevisionPage> pagesById = new HashMap<>();
+        pages.forEach(page -> pagesById.put(page.getId(), page));
+        if (!pagesById.keySet().equals(new HashSet<>(pageIds))) {
+            throw new IllegalArgumentException(
+                    "Danh sách trang không khớp với revision hiện tại");
+        }
+
+        List<ChapterRevisionPage> orderedPages =
+                pageIds.stream().map(pagesById::get).toList();
+        renumberPages(orderedPages);
+        return orderedPages.stream().map(this::toPageResponse).toList();
     }
 
     public String getRevisionPageImageUrl(Long pageId) {

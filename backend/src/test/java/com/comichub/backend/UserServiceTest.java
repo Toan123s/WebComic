@@ -1,6 +1,8 @@
 package com.comichub.backend;
 
 import com.comichub.dto.user.UserCreateRequest;
+import com.comichub.dto.user.UserResponse;
+import com.comichub.dto.user.UserStatusUpdateRequest;
 import com.comichub.entity.Role;
 import com.comichub.entity.User;
 import com.comichub.entity.UserRole;
@@ -140,6 +142,61 @@ class UserServiceTest {
     }
 
     @Test
+    void adminCanBanAndReactivateAUser() {
+        User reader = user(2L, "reader");
+        setAuthentication("admin", "ADMIN");
+        when(userRepository.findById(2L)).thenReturn(Optional.of(reader));
+        when(userRepository.save(reader)).thenReturn(reader);
+        when(userMapper.toResponse(reader)).thenAnswer(invocation -> responseFor(reader));
+
+        UserResponse banned = userService.updateUserStatus(
+                2L, new UserStatusUpdateRequest("banned"));
+        org.junit.jupiter.api.Assertions.assertEquals("BANNED", banned.getStatus());
+
+        UserResponse active = userService.updateUserStatus(
+                2L, new UserStatusUpdateRequest("ACTIVE"));
+        org.junit.jupiter.api.Assertions.assertEquals("ACTIVE", active.getStatus());
+        verify(userRepository, org.mockito.Mockito.times(2)).save(reader);
+    }
+
+    @Test
+    void cannotChangeOwnAccountStatus() {
+        User admin = user(1L, "admin");
+        setAuthentication("admin", "ADMIN");
+        when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
+
+        assertThrows(AccessDeniedException.class,
+                () -> userService.updateUserStatus(
+                        1L, new UserStatusUpdateRequest("BANNED")));
+        verify(userRepository, never()).save(admin);
+    }
+
+    @Test
+    void cannotBanTheLastActiveAdminAccount() {
+        User admin = user(2L, "other-admin");
+        setAuthentication("admin", "ADMIN");
+        when(userRepository.findById(2L)).thenReturn(Optional.of(admin));
+        when(userRoleRepository.findRoleNamesByUserId(2L)).thenReturn(List.of("ADMIN"));
+        when(userRoleRepository.countByRole_NameAndUser_Status("ADMIN", "ACTIVE"))
+                .thenReturn(1L);
+
+        assertThrows(DuplicateResourceException.class,
+                () -> userService.updateUserStatus(
+                        2L, new UserStatusUpdateRequest("BANNED")));
+        verify(userRepository, never()).save(admin);
+    }
+
+    @Test
+    void rejectsUnsupportedAccountStatus() {
+        setAuthentication("admin", "ADMIN");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> userService.updateUserStatus(
+                        2L, new UserStatusUpdateRequest("INACTIVE")));
+        verify(userRepository, never()).findById(2L);
+    }
+
+    @Test
     void deletingCreatorRemovesCreatorFollowsBeforeDeletingTheAccount() {
         User creator = user(2L, "creator");
         setAuthentication("admin", "ADMIN");
@@ -184,6 +241,14 @@ class UserServiceTest {
         user.setEmail(username + "@example.test");
         user.setEmailVerified(true);
         return user;
+    }
+
+    private UserResponse responseFor(User user) {
+        return new UserResponse(
+                user.getId(), user.getUsername(), user.getEmail(),
+                user.getDisplayName(), user.getAvatarUrl(), user.getBio(),
+                user.getStatus(), user.getLastLoginAt(), user.getCreatedAt(),
+                user.getUpdatedAt());
     }
 
     private void setAuthentication(String username, String role) {

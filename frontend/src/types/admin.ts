@@ -11,6 +11,51 @@ export interface AdminDashboardSummary {
   inProgressReports: number
 }
 
+export type AdminAnalyticsPeriod = 'TODAY' | 'LAST_7_DAYS' | 'LAST_30_DAYS'
+
+export interface AdminAnalyticsSummary {
+  period: AdminAnalyticsPeriod
+  fromDate: string
+  toDate: string
+  grossRevenueVnd: number
+  paidOrderCount: number
+  revenueTrend: Array<{
+    date: string
+    amountVnd: number
+    paidOrderCount: number
+  }>
+  revenueByPlan: Array<{
+    planCode: string
+    amountVnd: number
+    paidOrderCount: number
+  }>
+  totalUsers: number
+  activeUsers: number
+  bannedUsers: number
+  inactiveUsers: number
+  newUsers: number
+  userRegistrationTrend: Array<{
+    date: string
+    registrations: number
+  }>
+  activeSubscribers: number
+  subscriptionsByPlan: Array<{
+    planCode: string
+    activeSubscriptions: number
+  }>
+  users: AdminPage<AdminUserAnalyticsRow>
+}
+
+export interface AdminUserAnalyticsRow {
+  userId: number
+  username: string
+  status: string
+  registeredAt: string
+  paidOrderCount: number
+  amountPaidVnd: number
+  lastPaidAt: string | null
+}
+
 export interface AdminPage<T> {
   content: T[]
   page: number

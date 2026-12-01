@@ -74,6 +74,24 @@ export function UserManagementPage() {
     }
   }
 
+  const changeUserStatus = async (user: UserProfile) => {
+    const nextStatus = user.status === 'ACTIVE' ? 'BANNED' : 'ACTIVE'
+    const action = nextStatus === 'BANNED' ? 'khóa' : 'mở khóa'
+    if (!window.confirm(`Bạn có chắc muốn ${action} tài khoản @${user.username}?`)) return
+    setActionError('')
+    setSuccess('')
+    setBusyId(user.id)
+    try {
+      const updated = await adminApi.updateUserStatus(user.id, nextStatus)
+      setUsers((current) => current.map((item) => item.id === updated.id ? updated : item))
+      setSuccess(`Tài khoản @${updated.username} đã được ${action}.`)
+    } catch (requestError) {
+      setActionError(getAdminActionError(requestError, 'Tài khoản hiện tại không có quyền đổi trạng thái người dùng.'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const startEditing = (user: UserProfile) => {
     setEditingUser(user)
     setEditUsername(user.username)
@@ -184,15 +202,28 @@ export function UserManagementPage() {
                         <td>
                           <div className="admin-actions">
                             <button className="admin-button" disabled={saving} onClick={() => startEditing(user)} type="button">Sửa hồ sơ</button>
-                          <button
-                            className="admin-button is-danger"
-                            disabled={busyId !== null || user.id === currentUserId}
-                            onClick={() => void removeUser(user)}
-                            title={user.id === currentUserId ? 'Không thể xóa tài khoản đang đăng nhập.' : undefined}
-                            type="button"
-                          >
-                            {busyId === user.id ? 'Đang xóa…' : user.id === currentUserId ? 'Tài khoản hiện tại' : 'Xóa'}
-                          </button>
+                            {user.status === 'ACTIVE' || user.status === 'BANNED' ? (
+                              <button
+                                className={`admin-button ${user.status === 'ACTIVE' ? 'is-danger' : 'is-success'}`}
+                                disabled={busyId !== null || (user.id === currentUserId && user.status === 'ACTIVE')}
+                                onClick={() => void changeUserStatus(user)}
+                                title={user.id === currentUserId && user.status === 'ACTIVE'
+                                  ? 'Không thể khóa tài khoản đang đăng nhập.'
+                                  : undefined}
+                                type="button"
+                              >
+                                {busyId === user.id ? 'Đang cập nhật…' : user.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}
+                              </button>
+                            ) : <span className="admin-muted">Không hỗ trợ đổi trạng thái</span>}
+                            <button
+                              className="admin-button is-danger"
+                              disabled={busyId !== null || user.id === currentUserId}
+                              onClick={() => void removeUser(user)}
+                              title={user.id === currentUserId ? 'Không thể xóa tài khoản đang đăng nhập.' : undefined}
+                              type="button"
+                            >
+                              {busyId === user.id ? 'Đang xử lý…' : user.id === currentUserId ? 'Tài khoản hiện tại' : 'Xóa'}
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -201,7 +232,7 @@ export function UserManagementPage() {
                 </table>
               </div>}
           <AdminNotice>
-            Hiện chưa thể khóa hoặc mở khóa tài khoản tại đây. Xóa tài khoản là thao tác không thể hoàn tác.
+            Tài khoản đang hoạt động có thể bị khóa và tài khoản bị khóa có thể được mở lại. Không thể tự khóa tài khoản đang đăng nhập hoặc khóa quản trị viên cuối cùng đang hoạt động. Xóa tài khoản là thao tác không thể hoàn tác.
           </AdminNotice>
         </section>
       )}

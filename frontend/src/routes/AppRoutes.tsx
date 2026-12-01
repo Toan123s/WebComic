@@ -18,6 +18,8 @@ import { RoleManagementPage } from '../pages/admin/RoleManagementPage'
 import { UserManagementPage } from '../pages/admin/UserManagementPage'
 import { ChapterEditorPage } from '../pages/creator/ChapterEditorPage'
 import { ChapterPagesPage } from '../pages/creator/ChapterPagesPage'
+import { ChapterRevisionEditorPage } from '../pages/creator/ChapterRevisionEditorPage'
+import { ChapterRevisionsPage } from '../pages/creator/ChapterRevisionsPage'
 import { CreatorChaptersPage } from '../pages/creator/CreatorChaptersPage'
 import { ComicEditorPage } from '../pages/creator/ComicEditorPage'
 import { CreatorAIChatPage } from '../pages/creator/CreatorAIChatPage'
@@ -80,6 +82,11 @@ function RouteTable() {
             <Route element={<ChapterEditorPage />} path="chapters/new" />
             <Route element={<ChapterEditorPage />} path="chapters/:chapterId/edit" />
             <Route element={<ChapterPagesPage />} path="chapters/:chapterId/pages" />
+            <Route element={<ChapterRevisionsPage />} path="chapters/:chapterId/revisions" />
+            <Route
+              element={<ChapterRevisionEditorPage />}
+              path="chapters/:chapterId/revisions/:revisionId"
+            />
             <Route element={<CreatorProfilePage />} path="profile" />
             <Route element={<CreatorAIChatPage />} path="ai" />
           </Route>

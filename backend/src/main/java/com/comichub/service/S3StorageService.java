@@ -19,6 +19,7 @@ public class S3StorageService {
 
     private static final String CHAPTERS_PREFIX = "chapters/";
     private static final String AVATARS_PREFIX = "avatars/";
+    private static final String COVERS_PREFIX = "covers/";
 
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
@@ -63,6 +64,25 @@ public class S3StorageService {
         return AVATARS_PREFIX + userId + "/" + UUID.randomUUID() + extension;
     }
 
+    public String createComicCoverKey(Long comicId, String extension) {
+        if (comicId == null || comicId <= 0) {
+            throw new IllegalArgumentException("Comic ID phải là số nguyên dương");
+        }
+        if (extension == null || !extension.matches("\\.(png|jpg|webp)")) {
+            throw new IllegalArgumentException("Phần mở rộng ảnh không hợp lệ");
+        }
+        return COVERS_PREFIX + comicId + "/" + UUID.randomUUID() + extension;
+    }
+
+    public String comicCoverObjectKey(Long comicId, String fileName) {
+        if (comicId == null || comicId <= 0 || fileName == null
+                || !fileName.matches(
+                        "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp)")) {
+            throw new IllegalArgumentException("Comic cover key không hợp lệ");
+        }
+        return COVERS_PREFIX + comicId + "/" + fileName;
+    }
+
     public void upload(String objectKey, FileStorageService.ValidatedImage image) {
         String validatedKey = validateObjectKey(objectKey);
         requireBucket();
@@ -103,7 +123,8 @@ public class S3StorageService {
     private String validateObjectKey(String objectKey) {
         if (objectKey == null
                 || !(objectKey.startsWith(CHAPTERS_PREFIX)
-                        || objectKey.startsWith(AVATARS_PREFIX))
+                        || objectKey.startsWith(AVATARS_PREFIX)
+                        || objectKey.startsWith(COVERS_PREFIX))
                 || objectKey.contains("\\")
                 || objectKey.contains("/../")
                 || objectKey.endsWith("/..")

@@ -74,6 +74,7 @@ Thêm `.env` backend: `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_PAYMENT_URL`
 | GET | `/api/users` | IMPLEMENTED — chỉ ADMIN |
 | GET | `/api/users/{id}` | IMPLEMENTED — chính chủ hoặc ADMIN |
 | PUT | `/api/users/{id}` | IMPLEMENTED — chính chủ hoặc ADMIN; DTO không có role/status/password |
+| PATCH | `/api/users/{id}/status` | IMPLEMENTED — chỉ ADMIN; body `{ "status": "BANNED" }` để khóa hoặc `{ "status": "ACTIVE" }` để mở khóa; không thể tự khóa hoặc khóa ADMIN cuối cùng đang hoạt động |
 | DELETE | `/api/users/{id}` | IMPLEMENTED — chỉ ADMIN |
 | GET | `/api/users/me` | IMPLEMENTED — xem hồ sơ của tài khoản đang đăng nhập |
 | PUT | `/api/users/me` | IMPLEMENTED — cập nhật hồ sơ của chính tài khoản đang đăng nhập; DTO không cho đổi role/status/password |
@@ -81,7 +82,7 @@ Thêm `.env` backend: `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_PAYMENT_URL`
 | DELETE | `/api/users/me/avatar` | IMPLEMENTED — xóa ảnh đại diện hiện tại |
 | GET | `/api/users/{id}/avatar` | IMPLEMENTED — trả redirect đến presigned URL của ảnh đại diện |
 
-Role assignment đã có qua API quản trị. Đổi trạng thái account và các route quản trị user riêng chưa có mapping HTTP; không xem User CRUD hiện có là API quản trị đầy đủ.
+Role assignment và đổi trạng thái tài khoản đã có qua API quản trị. Không có route CRUD riêng dưới `/api/admin/users`; quản lý người dùng dùng các endpoint `/api/users` được giới hạn quyền ADMIN.
 
 ## 5. Comic và Category
 | Method | Endpoint | Mục đích |
@@ -92,6 +93,8 @@ Role assignment đã có qua API quản trị. Đổi trạng thái account và 
 | GET | `/api/comics/{id}/recommendations` | IMPLEMENTED — truyện public khác truyện hiện tại, phân trang (page/size; mặc định size=6), mới nhất trước |
 | POST | `/api/comics` | IMPLEMENTED — AUTHOR; server gán owner và trạng thái DRAFT |
 | PATCH | `/api/comics/{id}` | IMPLEMENTED — AUTHOR sở hữu comic; published tạo revision |
+| POST | `/api/comics/{id}/cover` | AUTHOR sở hữu comic tải ảnh bìa multipart `file`; truyện đã xuất bản tạo revision, không đổi ảnh public trước khi duyệt |
+| GET | `/api/comics/{id}/cover/{fileName}` | Ảnh bìa S3 private; URL ổn định chuyển hướng tới presigned URL |
 | GET | `/api/comics/{id}/revisions` | Lịch sử revision; giới hạn theo owner/MODERATOR/ADMIN |
 | DELETE | `/api/comics/{id}` | IMPLEMENTED — AUTHOR sở hữu hoặc ADMIN; xóa mềm |
 | POST | `/api/comics/{id}/submit` | IMPLEMENTED — owner AUTHOR chuyển DRAFT/REJECTED sang PENDING |
@@ -124,12 +127,14 @@ Revision của truyện đã công khai lưu trong bảng `comic_revisions`. Khi
 | GET | `/api/chapters/{chapterId}/revisions` | Owner/MODERATOR/ADMIN xem lịch sử revision và snapshot pages |
 | PATCH | `/api/chapter-revisions/{revisionId}` | Owner AUTHOR cập nhật số/tên chapter khi revision còn DRAFT |
 | POST | `/api/chapter-revisions/{revisionId}/pages` | Owner AUTHOR upload thêm ảnh vào revision DRAFT; multipart field `files` |
+| PUT | `/api/chapter-revisions/{revisionId}/pages/order` | Owner AUTHOR lưu lại thứ tự toàn bộ trang của revision DRAFT; body `{ "pageIds": [12, 14, 13] }` |
 | DELETE | `/api/chapter-revision-pages/{pageId}` | Owner AUTHOR xóa trang khỏi revision DRAFT và đánh lại thứ tự |
 | DELETE | `/api/chapter-revisions/{revisionId}` | Owner AUTHOR xóa revision DRAFT |
 | POST | `/api/chapter-revisions/{revisionId}/submit` | Owner AUTHOR gửi revision có ít nhất một trang sang PENDING |
 | GET | `/api/chapter-revision-pages/{pageId}/image` | Owner/MODERATOR/ADMIN xem ảnh thuộc snapshot revision |
 | GET | `/api/chapters/{chapterId}/pages` | IMPLEMENTED — danh sách trang theo `page_number` |
 | POST | `/api/chapters/{chapterId}/pages` | IMPLEMENTED — multipart field `files`, upload nhiều ảnh theo thứ tự gửi; page number tự nối tiếp |
+| PUT | `/api/chapters/{chapterId}/pages/order` | Owner AUTHOR lưu lại thứ tự toàn bộ trang của chapter DRAFT/REJECTED; body `{ "pageIds": [12, 14, 13] }` |
 | DELETE | `/api/chapter-pages/{pageId}` | IMPLEMENTED — xóa trang khỏi chapter DRAFT/REJECTED, đánh lại số trang liên tiếp |
 | GET | `/api/chapter-pages/{pageId}/image` | IMPLEMENTED — phục vụ ảnh; kiểm tra chapter public hoặc quyền owner/MODERATOR/ADMIN |
 | GET | `/api/moderation/chapters/pending` | IMPLEMENTED — danh sách chapter chờ duyệt, MODERATOR/ADMIN |
@@ -140,7 +145,7 @@ Revision của truyện đã công khai lưu trong bảng `comic_revisions`. Khi
 | POST | `/api/moderation/chapter-revisions/{revisionId}/approve` | MODERATOR/ADMIN áp dụng snapshot; bản public cũ được thay trong transaction sau khi duyệt |
 | POST | `/api/moderation/chapter-revisions/{revisionId}/reject` | MODERATOR/ADMIN từ chối kèm note; giữ bản public cũ |
 
-Upload chỉ nhận JPEG/PNG/WebP; giới hạn mỗi ảnh và tổng request theo cấu hình multipart hiện tại (10 MB/ảnh, 50 MB/request mặc định). Ảnh trang truyện và ảnh đại diện được kiểm tra rồi upload vào S3 bucket private; DB lưu S3 Object Key cùng metadata, không lưu binary hoặc presigned URL. API ảnh trả redirect HTTP 302 tới presigned GET URL (mặc định hết hạn sau 15 phút). Frontend tiếp tục dùng API image endpoint và không cần credentials AWS. Cấu hình `AWS_REGION` phải khớp region bucket; `AWS_S3_BUCKET` là tên bucket. Local có thể dùng `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`; khi chạy trên AWS ưu tiên IAM Role/default credential chain. IAM chỉ cấp quyền cần thiết trên hai prefix `chapters/*` và `avatars/*`; không bật public access và không commit credentials. Chapter đã `PUBLISHED` được sửa thông qua chapter revision snapshot riêng; bản cũ vẫn public cho tới khi revision được duyệt. Bảng moderation logs ghi `APPROVE`, `REJECT`, `PUBLISH`; database cũ cần áp dụng migration `002` để cho phép action `PUBLISH`.
+Upload chỉ nhận JPEG/PNG/WebP; giới hạn mỗi ảnh và tổng request theo cấu hình multipart hiện tại (10 MB/ảnh, 50 MB/request mặc định). Ảnh trang, ảnh bìa và ảnh đại diện được kiểm tra rồi upload vào S3 bucket private; DB lưu S3 Object Key cùng metadata, không lưu binary hoặc presigned URL. API ảnh trả redirect HTTP 302 tới presigned GET URL (mặc định hết hạn sau 15 phút). Frontend tiếp tục dùng API image endpoint và không cần credentials AWS. Cấu hình `AWS_REGION` phải khớp region bucket; `AWS_S3_BUCKET` là tên bucket. Local có thể dùng `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`; khi chạy trên AWS ưu tiên IAM Role/default credential chain. IAM chỉ cấp quyền cần thiết trên ba prefix `chapters/*`, `covers/*` và `avatars/*`; không bật public access và không commit credentials. Chapter đã `PUBLISHED` được sửa thông qua chapter revision snapshot riêng; thứ tự pages trong bản nháp được lưu rõ ràng, bản cũ vẫn public cho tới khi revision được duyệt. Bảng moderation logs ghi `APPROVE`, `REJECT`, `PUBLISH`; database cũ cần áp dụng migration `002` để cho phép action `PUBLISH`.
 
 ## 7. Comment, bookmark, follow, history, rating
 | Method | Endpoint | Mục đích |
@@ -185,6 +190,7 @@ Frontend chưa được thay đổi trong phần này. Khi tích hợp, UI cần
 | GET | `/api/admin/reports` | IMPLEMENTED — MODERATOR/ADMIN lọc theo status/targetType, phân trang |
 | PATCH | `/api/admin/reports/{id}` | IMPLEMENTED — MODERATOR/ADMIN chuyển OPEN → IN_PROGRESS → RESOLVED hoặc REJECTED; kết luận cần resolutionNote; người gửi không tự xử lý report |
 | GET | `/api/admin/dashboard` | IMPLEMENTED — chỉ ADMIN; trả số lượng pending Comic/revision/chapter/revision/comment và report OPEN/IN_PROGRESS |
+| GET | `/api/admin/analytics` | IMPLEMENTED — chỉ ADMIN; thống kê doanh thu đơn `PAID`, đăng ký user và thuê bao hiện hoạt; hỗ trợ `period=TODAY\|LAST_7_DAYS\|LAST_30_DAYS`, `page`, `size` (1–50), `query` (tối đa 100 ký tự) |
 | GET | `/api/admin/roles` | ADMIN xem danh sách role được hỗ trợ |
 | GET | `/api/admin/users/{userId}/roles` | ADMIN xem role của một user |
 | PUT | `/api/admin/users/{userId}/roles` | ADMIN thay toàn bộ role; body `{ "roles": ["USER", "AUTHOR"] }`; không gỡ ADMIN cuối cùng đang hoạt động |
@@ -194,6 +200,8 @@ Frontend chưa được thay đổi trong phần này. Khi tích hợp, UI cần
 | GET/POST/PATCH/DELETE | `/api/admin/categories` | NOT IMPLEMENTED — Category CRUD hiện ở `/api/categories`, ADMIN-only |
 
 Report có trạng thái mặc định OPEN. Không cho kết luận trực tiếp từ OPEN hoặc sửa report đã RESOLVED/REJECTED. Migration `005_report_moderation_workflow.sql` chuyển dữ liệu DISMISSED cũ sang REJECTED trước khi áp dụng constraint mới.
+
+`GET /api/admin/analytics` mặc định dùng `LAST_30_DAYS`, `page=0`, `size=10`. Response gồm tổng doanh thu gộp và số đơn đã thanh toán trong khoảng chọn, biểu đồ doanh thu/đăng ký theo ngày, phân bổ doanh thu theo gói, số user theo trạng thái, số thuê bao ACTIVE hiện tại và danh sách user phân trang. Số tiền chỉ cộng đơn `PAID` theo `paid_at`, chưa trừ hoàn tiền; thống kê user trong bảng chỉ tính thanh toán thuộc khoảng ngày đã chọn. Bảng không trả email, chỉ có ID, username, trạng thái, ngày tham gia và số liệu thanh toán.
 
 ## 9. Pagination và lỗi
 Pagination đề xuất: `page`, `size`, `sort`; chốt page index (0 hay 1). Response phân trang có thể dùng `content`, `page`, `size`, `totalElements`, `totalPages` nếu khớp code.

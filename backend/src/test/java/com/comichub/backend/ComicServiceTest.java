@@ -15,6 +15,8 @@ import com.comichub.repository.ComicRevisionRepository;
 import com.comichub.repository.ModerationLogRepository;
 import com.comichub.repository.UserRepository;
 import com.comichub.service.ComicService;
+import com.comichub.service.FileStorageService;
+import com.comichub.service.S3StorageService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,9 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Optional;
 import java.util.List;
@@ -64,6 +69,10 @@ class ComicServiceTest {
     private ComicMapper comicMapper;
     @Mock
     private ComicRevisionMapper comicRevisionMapper;
+    @Mock
+    private FileStorageService fileStorageService;
+    @Mock
+    private S3StorageService s3StorageService;
 
     @InjectMocks
     private ComicService comicService;
@@ -86,6 +95,9 @@ class ComicServiceTest {
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test
@@ -100,6 +112,82 @@ class ComicServiceTest {
         assertEquals("DRAFT", savedComic.getValue().getModerationStatus());
         assertEquals("truyen-dau-tien", savedComic.getValue().getSlug());
         assertEquals("ONGOING", savedComic.getValue().getPublicationStatus());
+    }
+
+    @Test
+    void uploadingCoverOnDraftReplacesStoredCoverAfterCommit() {
+        Comic comic = new Comic();
+        comic.setId(12L);
+        comic.setAuthor(author);
+        comic.setTitle("Draft title");
+        comic.setModerationStatus("DRAFT");
+        comic.setPublicationStatus("ONGOING");
+        comic.setCoverUrl("/api/comics/12/cover/11111111-1111-1111-1111-111111111111.jpg");
+        comic.setIsDeleted(false);
+        when(comicRepository.findWithAuthorById(12L)).thenReturn(Optional.of(comic));
+        when(fileStorageService.validate(any())).thenReturn(
+                new FileStorageService.ValidatedImage(
+                        new byte[] {1}, "image/png", ".png", 1, 1, 1));
+        when(s3StorageService.createComicCoverKey(12L, ".png"))
+                .thenReturn("covers/12/22222222-2222-2222-2222-222222222222.png");
+        when(s3StorageService.comicCoverObjectKey(
+                12L, "11111111-1111-1111-1111-111111111111.jpg"))
+                .thenReturn("covers/12/11111111-1111-1111-1111-111111111111.jpg");
+        when(comicRepository.save(any(Comic.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        TransactionSynchronizationManager.initSynchronization();
+
+        comicService.uploadCover(
+                12L,
+                new MockMultipartFile("file", "cover.png", "image/png", new byte[] {1}),
+                null);
+
+        assertEquals(
+                "/api/comics/12/cover/22222222-2222-2222-2222-222222222222.png",
+                comic.getCoverUrl());
+        verify(s3StorageService).upload(
+                eq("covers/12/22222222-2222-2222-2222-222222222222.png"), any());
+        completeTransaction(TransactionSynchronization.STATUS_COMMITTED);
+        verify(s3StorageService).delete(
+                "covers/12/11111111-1111-1111-1111-111111111111.jpg");
+    }
+
+    @Test
+    void uploadingCoverOnPublishedComicCreatesRevisionWithoutReplacingPublicCover() {
+        Comic comic = new Comic();
+        comic.setId(12L);
+        comic.setAuthor(author);
+        comic.setTitle("Published title");
+        comic.setModerationStatus("PUBLISHED");
+        comic.setPublicationStatus("ONGOING");
+        comic.setCoverUrl("https://example.test/old-cover.jpg");
+        comic.setIsDeleted(false);
+        when(comicRepository.findWithAuthorById(12L)).thenReturn(Optional.of(comic));
+        when(comicRevisionRepository.existsByComic_IdAndStatus(12L, "PENDING"))
+                .thenReturn(false);
+        when(fileStorageService.validate(any())).thenReturn(
+                new FileStorageService.ValidatedImage(
+                        new byte[] {1}, "image/png", ".png", 1, 1, 1));
+        when(s3StorageService.createComicCoverKey(12L, ".png"))
+                .thenReturn("covers/12/33333333-3333-3333-3333-333333333333.png");
+        when(comicRevisionRepository.save(any(ComicRevision.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        TransactionSynchronizationManager.initSynchronization();
+
+        comicService.uploadCover(
+                12L,
+                new MockMultipartFile("file", "cover.png", "image/png", new byte[] {1}),
+                null);
+
+        assertEquals("https://example.test/old-cover.jpg", comic.getCoverUrl());
+        ArgumentCaptor<ComicRevision> revision = ArgumentCaptor.forClass(ComicRevision.class);
+        verify(comicRevisionRepository).save(revision.capture());
+        assertEquals(
+                "/api/comics/12/cover/33333333-3333-3333-3333-333333333333.png",
+                revision.getValue().getCoverUrl());
+        completeTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(s3StorageService).delete(
+                "covers/12/33333333-3333-3333-3333-333333333333.png");
     }
 
     @Test
@@ -452,5 +540,12 @@ class ComicServiceTest {
         assertEquals(7, result.totalElements());
         verify(comicRepository).findByModerationStatusAndIsDeletedFalseAndIdNot(
                 eq("PUBLISHED"), eq(12L), any(Pageable.class));
+    }
+
+    private void completeTransaction(int status) {
+        for (TransactionSynchronization synchronization
+                : TransactionSynchronizationManager.getSynchronizations()) {
+            synchronization.afterCompletion(status);
+        }
     }
 }

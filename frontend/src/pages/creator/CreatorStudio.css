@@ -465,6 +465,17 @@ fieldset.creator-field legend {
   font-size: 12px;
 }
 
+.creator-page-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.creator-cover-preview {
+  width: 120px;
+  height: 160px;
+}
+
 .creator-coming-soon {
   max-width: 760px;
   margin: 0 auto;

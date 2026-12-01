@@ -18,7 +18,9 @@ import com.comichub.dto.comic.ComicSummaryResponse;
 import com.comichub.dto.comic.ComicUpdateRequest;
 import com.comichub.service.ComicService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,8 +31,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URI;
 import java.util.List;
 
 @RestController
@@ -71,6 +76,17 @@ public class ComicController {
         return ResponseEntity.ok(comicService.getComicById(id));
     }
 
+    @GetMapping("/{id}/cover/{fileName}")
+    public ResponseEntity<Void> getCoverImage(
+            @PathVariable Long id, @PathVariable String fileName) {
+        URI imageUrl = URI.create(comicService.getCoverImageUrl(id, fileName));
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .header(HttpHeaders.LOCATION, imageUrl.toString())
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .header("Referrer-Policy", "no-referrer")
+                .build();
+    }
+
     @GetMapping("/{id}/recommendations")
     public ResponseEntity<ComicPageResponse<ComicSummaryResponse>> getRecommendations(
             @PathVariable Long id,
@@ -99,6 +115,16 @@ public class ComicController {
             @PathVariable Long id,
             @Valid @RequestBody ComicUpdateRequest request) {
         return ResponseEntity.ok(comicService.updateComic(id, request));
+    }
+
+    @PostMapping(value = "/{id}/cover", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('AUTHOR')")
+    public ResponseEntity<ComicEditResponse> uploadCover(
+            @PathVariable Long id,
+            @RequestParam("file") MultipartFile file,
+            @Valid @RequestPart(value = "request", required = false)
+                    ComicUpdateRequest request) {
+        return ResponseEntity.ok(comicService.uploadCover(id, file, request));
     }
 
     @PostMapping("/{id}/submit")

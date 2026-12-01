@@ -143,7 +143,7 @@ export function RoleManagementPage() {
             )}
           </section>
           <AdminNotice>
-            Để tránh mất quyền quản trị, hệ thống không cho gỡ vai trò ADMIN của quản trị viên cuối cùng. Tính năng khóa tài khoản hiện chưa khả dụng.
+            Để tránh mất quyền quản trị, hệ thống không cho gỡ vai trò ADMIN của quản trị viên cuối cùng đang hoạt động. Trạng thái tài khoản được quản lý tại mục Người dùng.
           </AdminNotice>
         </>
       )}

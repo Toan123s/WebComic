@@ -15,8 +15,12 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 @Service
 @Transactional(readOnly = true)
@@ -85,6 +89,31 @@ public class ChapterPageService {
         chapter.setPageCount(existing.size() + newPages.size());
         List<ChapterPage> savedPages = chapterPageRepository.saveAllAndFlush(newPages);
         return savedPages.stream().map(this::toResponse).toList();
+    }
+
+    @Transactional
+    public List<ChapterPageResponse> reorderPages(Long chapterId, List<Long> pageIds) {
+        Chapter chapter = chapterService.getEditableChapter(chapterId);
+        List<ChapterPage> pages = chapterPageRepository
+                .findByChapter_IdOrderByPageNumberAsc(chapterId);
+        if (pageIds == null || pageIds.size() != pages.size()
+                || new HashSet<>(pageIds).size() != pageIds.size()) {
+            throw new IllegalArgumentException(
+                    "Thứ tự trang phải chứa mỗi trang hiện có đúng một lần");
+        }
+
+        Map<Long, ChapterPage> pagesById = new HashMap<>();
+        pages.forEach(page -> pagesById.put(page.getId(), page));
+        Set<Long> currentIds = pagesById.keySet();
+        if (!currentIds.equals(new HashSet<>(pageIds))) {
+            throw new IllegalArgumentException(
+                    "Danh sách trang không khớp với chapter hiện tại");
+        }
+
+        List<ChapterPage> orderedPages = pageIds.stream().map(pagesById::get).toList();
+        renumberPages(orderedPages);
+        chapter.setPageCount(orderedPages.size());
+        return orderedPages.stream().map(this::toResponse).toList();
     }
 
     public String getImageUrl(Long pageId) {

@@ -21,6 +21,21 @@ export interface Comic extends ComicSummary {
   updatedAt: string
 }
 
+export interface ComicRevision {
+  id: number
+  comicId: number
+  title: string
+  description: string | null
+  coverUrl: string | null
+  publicationStatus: PublicationStatus
+  status: string
+  rejectReason: string | null
+  submittedBy: string
+  submittedAt: string
+  reviewedBy: string | null
+  reviewedAt: string | null
+}
+
 export interface ComicPage<T> {
   content: T[]
   page: number

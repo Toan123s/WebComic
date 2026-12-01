@@ -192,6 +192,28 @@ class ChapterPageServiceTest {
         verify(s3StorageService).delete("chapters/12/21/page.png");
     }
 
+    @Test
+    void reorderPagesPersistsTheRequestedOrder() {
+        Chapter chapter = chapter(21L, 12L);
+        ChapterPage first = page(chapter, 1, "chapters/12/21/first.png");
+        first.setId(41L);
+        ChapterPage second = page(chapter, 2, "chapters/12/21/second.png");
+        second.setId(42L);
+        when(chapterService.getEditableChapter(21L)).thenReturn(chapter);
+        when(chapterPageRepository.findByChapter_IdOrderByPageNumberAsc(21L))
+                .thenReturn(List.of(first, second));
+        when(chapterPageRepository.saveAllAndFlush(anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        List<com.comichub.dto.chapter.ChapterPageResponse> result =
+                chapterPageService.reorderPages(21L, List.of(42L, 41L));
+
+        assertEquals(List.of(42L, 41L), result.stream().map(
+                com.comichub.dto.chapter.ChapterPageResponse::id).toList());
+        assertEquals(List.of(1, 2), result.stream().map(
+                com.comichub.dto.chapter.ChapterPageResponse::pageNumber).toList());
+    }
+
     private Chapter chapter(Long chapterId, Long comicId) {
         Chapter chapter = new Chapter();
         chapter.setId(chapterId);
