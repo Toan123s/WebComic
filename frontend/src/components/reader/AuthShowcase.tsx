@@ -1,33 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { comicApi } from '../../services/api/comicApi'
-import type { ComicSummary } from '../../types/comic'
-import { getApiErrorMessage } from '../../services/api/apiClient'
-import { CoverImage } from './CoverImage'
 
 export function AuthShowcase({ children }: { children: ReactNode }) {
-  const [featured, setFeatured] = useState<ComicSummary | null>(null)
-  const [featureError, setFeatureError] = useState('')
-
-  useEffect(() => {
-    let active = true
-    comicApi.search({ page: 0, size: 1, sortBy: 'publishedAt' })
-      .then((result) => {
-        if (active) setFeatured(result.content[0] ?? null)
-      })
-      .catch((error: unknown) => {
-        if (active) {
-          setFeatured(null)
-          setFeatureError(getApiErrorMessage(error))
-        }
-      })
-    return () => { active = false }
-  }, [])
-
   return (
     <main className="auth-page auth-page-split">
       <section className="auth-showcase">
-        {featured && <CoverImage className="auth-showcase-cover" src={featured.coverUrl} title={featured.title} />}
         <div className="auth-showcase-overlay" />
         <Link aria-label="ComicHub trang chủ" className="brand auth-showcase-brand" to="/">
           <span className="brand-mark">C</span>
@@ -38,7 +15,6 @@ export function AuthShowcase({ children }: { children: ReactNode }) {
           <span className="eyebrow">✦ CỘNG ĐỒNG ĐỌC TRUYỆN</span>
           <h1>Mở ra thế giới truyện<br /><span>của riêng bạn</span></h1>
           <p>Khám phá những câu chuyện, lưu lại hành trình đọc và kết nối cùng cộng đồng đam mê truyện tranh.</p>
-          {featureError && <p className="auth-showcase-error" role="status">{featureError}</p>}
         </div>
         <div className="auth-feature-strip">
           <article><span>▣</span><strong>Kho truyện đa dạng</strong><small>Khám phá nhiều câu chuyện.</small></article>

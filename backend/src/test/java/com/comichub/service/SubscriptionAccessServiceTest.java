@@ -33,7 +33,7 @@ class SubscriptionAccessServiceTest {
     }
 
     @Test
-    void expiredCreatorSubscriptionRemovesAuthorRoleAndAiAccess() {
+    void expiredCreatorSubscriptionKeepsAuthorWorkspaceButRemovesAiAccess() {
         when(subscriptionRepository.existsByUser_IdAndPlanCodeAndStatusAndExpiresAtAfter(
                 eq(5L), eq("CREATOR"), eq("ACTIVE"), any(LocalDateTime.class)))
                 .thenReturn(false);
@@ -42,7 +42,7 @@ class SubscriptionAccessServiceTest {
                 .thenReturn(false);
         when(userRoleRepository.findRoleNamesByUserId(5L)).thenReturn(List.of("USER", "AUTHOR"));
 
-        assertEquals(List.of("USER"), service.effectiveRoleNames(5L));
+        assertEquals(List.of("AUTHOR", "USER"), service.effectiveRoleNames(5L));
         assertFalse(service.canUseReaderAi(5L));
     }
 

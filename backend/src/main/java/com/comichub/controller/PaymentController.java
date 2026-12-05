@@ -1,6 +1,7 @@
 package com.comichub.controller;
 
 import com.comichub.dto.payment.PaymentOrderStatusResponse;
+import com.comichub.dto.payment.PaymentReconciliationResponse;
 import com.comichub.dto.payment.SubscriptionOverviewResponse;
 import com.comichub.dto.payment.SubscriptionPlanResponse;
 import com.comichub.dto.payment.VnPayCheckoutRequest;
@@ -10,6 +11,8 @@ import com.comichub.service.PaymentService;
 import com.comichub.service.SubscriptionAccessService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -31,6 +34,8 @@ import java.util.Optional;
 @RestController
 @RequestMapping("/api")
 public class PaymentController {
+
+    private static final Logger log = LoggerFactory.getLogger(PaymentController.class);
 
     private final PaymentService paymentService;
     private final SubscriptionAccessService subscriptionAccessService;
@@ -62,7 +67,8 @@ public class PaymentController {
             Authentication authentication,
             HttpServletRequest servletRequest) {
         return paymentService.startCheckout(
-                authentication.getName(), request.planCode(), servletRequest.getRemoteAddr());
+                authentication.getName(), request.planCode(), request.durationMonths(),
+                servletRequest.getRemoteAddr());
     }
 
     @GetMapping("/payments/orders/{txnRef}")
@@ -71,13 +77,27 @@ public class PaymentController {
         return paymentService.orderStatus(authentication.getName(), txnRef);
     }
 
+    @PostMapping("/payments/orders/{txnRef}/check")
+    public PaymentReconciliationResponse checkVnPayStatus(
+            @PathVariable String txnRef, Authentication authentication) {
+        return paymentService.checkVnPayStatus(authentication.getName(), txnRef);
+    }
+
+    @GetMapping("/payments/orders")
+    public List<PaymentOrderStatusResponse> paymentHistory(Authentication authentication) {
+        return paymentService.paymentHistory(authentication.getName());
+    }
+
     @GetMapping("/payments/vnpay/return")
     public ResponseEntity<Void> paymentReturn(HttpServletRequest request) {
         PaymentService.CallbackResult result =
                 paymentService.processVnPayCallback(callbackParameters(request));
+        log.info("VNPay browser return processed: outcome={}, txnRef={}",
+                result.outcome(), result.txnRef());
         String status = switch (result.outcome()) {
             case SUCCESS -> "success";
-            case PAYMENT_FAILED, AMOUNT_MISMATCH -> "failed";
+            case PAYMENT_FAILED -> "failed";
+            case AMOUNT_MISMATCH -> "amount_mismatch";
             case INVALID, NOT_FOUND -> "invalid";
             case ALREADY_FINAL -> "pending";
         };
@@ -95,6 +115,8 @@ public class PaymentController {
     public VnPayIpnResponse paymentIpn(HttpServletRequest request) {
         PaymentService.CallbackResult result =
                 paymentService.processVnPayCallback(callbackParameters(request));
+        log.info("VNPay IPN processed: outcome={}, txnRef={}",
+                result.outcome(), result.txnRef());
         return switch (result.outcome()) {
             case SUCCESS, PAYMENT_FAILED ->
                     new VnPayIpnResponse("00", "Confirm Success");

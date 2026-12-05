@@ -22,6 +22,14 @@ function formatShortDate(value: string): string {
   return `${day}/${month}`
 }
 
+function getDateLabelIndexes(length: number): number[] {
+  const labelCount = Math.min(5, length)
+  if (labelCount <= 1) return length === 0 ? [] : [0]
+  return Array.from({ length: labelCount }, (_, index) =>
+    Math.round((index * (length - 1)) / (labelCount - 1)),
+  )
+}
+
 function planLabel(code: string): string {
   switch (code) {
     case 'READER_AI': return 'Reader AI'
@@ -41,30 +49,96 @@ function TrendChart({
   values: Array<{ date: string; value: number }>
   formatValue: (value: number) => string
 }) {
+  const chartWidth = 640
+  const chartHeight = 220
+  const padding = { top: 16, right: 12, bottom: 30, left: 12 }
+  const plotWidth = chartWidth - padding.left - padding.right
+  const plotHeight = chartHeight - padding.top - padding.bottom
   const maxValue = Math.max(1, ...values.map((entry) => entry.value))
+  const x = (index: number) => values.length <= 1
+    ? padding.left + plotWidth / 2
+    : padding.left + (index / (values.length - 1)) * plotWidth
+  const y = (value: number) =>
+    padding.top + plotHeight - (value / maxValue) * plotHeight
+  const points = values.map((entry, index) => ({
+    ...entry,
+    x: x(index),
+    y: y(entry.value),
+  }))
+  const linePoints = points.map((point) => `${point.x},${point.y}`).join(' ')
+  const dateLabelIndexes = getDateLabelIndexes(values.length)
 
   return (
     <section className="admin-panel admin-analytics-panel">
       <div className="admin-section-heading">
         <div><h2>{title}</h2><p>{description}</p></div>
       </div>
-      <div aria-label={title} className="admin-analytics-chart" role="img">
-        {values.map((entry) => (
-          <div className="admin-analytics-chart__column" key={entry.date}>
-            <span className="admin-analytics-chart__tooltip">
-              {formatValue(entry.value)}
-            </span>
-            <div className="admin-analytics-chart__bar-area">
-              <span
-                className="admin-analytics-chart__bar"
-                style={{ height: entry.value > 0 ? `${Math.max((entry.value / maxValue) * 100, 2)}%` : '0%' }}
-                title={`${entry.date}: ${formatValue(entry.value)}`}
-              />
-            </div>
-            <span className="admin-analytics-chart__date">{formatShortDate(entry.date)}</span>
-          </div>
+      <svg
+        aria-label={title}
+        className="admin-analytics-chart"
+        role="img"
+        viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+        preserveAspectRatio="none"
+      >
+        <title>{title}</title>
+        <desc>{description}</desc>
+        {[0, 0.5, 1].map((fraction) => {
+          const gridY = padding.top + plotHeight * fraction
+          return (
+            <line
+              className="admin-analytics-chart__grid"
+              key={fraction}
+              x1={padding.left}
+              x2={chartWidth - padding.right}
+              y1={gridY}
+              y2={gridY}
+            />
+          )
+        })}
+        {points.length > 1 && (
+          <polyline
+            className="admin-analytics-chart__line"
+            points={linePoints}
+          />
+        )}
+        {points.map((point) => (
+          <circle
+            className="admin-analytics-chart__point"
+            cx={point.x}
+            cy={point.y}
+            key={point.date}
+            r="3.5"
+          >
+            <title>{`${point.date}: ${formatValue(point.value)}`}</title>
+          </circle>
         ))}
-      </div>
+        <line
+          className="admin-analytics-chart__axis"
+          x1={padding.left}
+          x2={chartWidth - padding.right}
+          y1={padding.top + plotHeight}
+          y2={padding.top + plotHeight}
+        />
+        {dateLabelIndexes.map((index) => {
+          const point = points[index]
+          const textAnchor = index === 0
+            ? 'start'
+            : index === points.length - 1
+              ? 'end'
+              : 'middle'
+          return (
+            <text
+              className="admin-analytics-chart__date"
+              key={point.date}
+              textAnchor={textAnchor}
+              x={point.x}
+              y={chartHeight - 6}
+            >
+              {formatShortDate(point.date)}
+            </text>
+          )
+        })}
+      </svg>
     </section>
   )
 }

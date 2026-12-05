@@ -6,7 +6,7 @@ import { getApiErrorMessage } from '../../services/api/apiClient'
 import { getRoleHomePath } from '../../utils/authRoutes'
 import { SocialLoginButtons } from '../../components/auth/SocialLoginButtons'
 
-export function RegisterPage() {
+export function RegisterPage({ creatorSignup = false }: { creatorSignup?: boolean }) {
   const { isAuthenticated, register, session } = useAuth()
   const navigate = useNavigate()
   const [username, setUsername] = useState('')
@@ -21,7 +21,12 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false)
 
   if (isAuthenticated) {
-    return <Navigate replace to={getRoleHomePath(session?.roles ?? [])} />
+    return (
+      <Navigate
+        replace
+        to={creatorSignup ? '/creator/plans' : getRoleHomePath(session?.roles ?? [])}
+      />
+    )
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -37,9 +42,15 @@ export function RegisterPage() {
         username: username.trim(),
         email: email.trim(),
         password,
+        ...(creatorSignup ? { creatorSignup: true } : {}),
         ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
       })
-      navigate(`/verify-email?pending=1&email=${encodeURIComponent(email.trim())}`, { replace: true })
+      const verificationParams = new URLSearchParams({
+        pending: '1',
+        email: email.trim(),
+        ...(creatorSignup ? { flow: 'creator' } : {}),
+      })
+      navigate(`/verify-email?${verificationParams.toString()}`, { replace: true })
     } catch (requestError) {
       setError(getApiErrorMessage(requestError))
     } finally {
@@ -51,16 +62,25 @@ export function RegisterPage() {
     <AuthShowcase>
       <section className="auth-card auth-card-register">
         <div className="auth-card-heading">
-          <div><h1>Tạo tài khoản ComicHub</h1><p className="auth-intro">Tham gia cộng đồng và bắt đầu hành trình đọc truyện của bạn.</p></div>
+          <div>
+            <h1>{creatorSignup ? 'Đăng ký Creator' : 'Tạo tài khoản ComicHub'}</h1>
+            <p className="auth-intro">
+              {creatorSignup
+                ? 'Tạo tài khoản sáng tác, xác minh email rồi đăng ký gói Creator để mở Studio và công cụ AI.'
+                : 'Tham gia cộng đồng và bắt đầu hành trình đọc truyện của bạn.'}
+            </p>
+          </div>
         </div>
         <form className="auth-form" onSubmit={handleSubmit}>
           <label>
-            Tên hiển thị <span className="optional-label">Công khai</span>
+            {creatorSignup ? 'Bút danh / tên hiển thị' : 'Tên hiển thị'}
+            {!creatorSignup && <span className="optional-label">Công khai</span>}
             <input
               autoComplete="name"
               maxLength={100}
               onChange={(event) => setDisplayName(event.target.value)}
-              placeholder="Tên bạn muốn hiển thị"
+              placeholder={creatorSignup ? 'Tên hiển thị trên hồ sơ Creator' : 'Tên bạn muốn hiển thị'}
+              required={creatorSignup}
               value={displayName}
             />
           </label>
@@ -125,12 +145,19 @@ export function RegisterPage() {
           </label>
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="button button-primary button-full" disabled={submitting || !acceptedTerms} type="submit">
-            {submitting ? 'Đang tạo tài khoản...' : <>Tạo tài khoản <span aria-hidden="true">→</span></>}
+            {submitting
+              ? 'Đang tạo tài khoản...'
+              : <>{creatorSignup ? 'Tạo tài khoản Creator' : 'Tạo tài khoản'} <span aria-hidden="true">→</span></>}
           </button>
         </form>
         <div className="auth-divider"><span>HOẶC ĐĂNG KÝ VỚI</span></div>
         <SocialLoginButtons />
         <p className="auth-switch">Đã có tài khoản? <Link to="/login">Đăng nhập</Link></p>
+        <p className="auth-switch">
+          {creatorSignup
+            ? <>Chỉ muốn đọc truyện? <Link to="/register">Đăng ký Reader</Link></>
+            : <>Muốn sáng tác truyện? <Link to="/register/creator">Đăng ký Creator</Link></>}
+        </p>
       </section>
     </AuthShowcase>
   )

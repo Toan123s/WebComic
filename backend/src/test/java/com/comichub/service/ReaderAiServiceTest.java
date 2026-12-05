@@ -1,23 +1,41 @@
 package com.comichub.service;
 
 import com.comichub.dto.ai.ReaderAiChatRequest;
+import com.comichub.dto.ai.ReaderAiChatResponse;
+import com.comichub.dto.ai.ReaderAiModelResponse;
 import com.comichub.dto.comic.ComicSummaryResponse;
+import com.comichub.entity.Category;
 import com.comichub.entity.Comic;
+import com.comichub.entity.User;
 import com.comichub.mapper.ComicMapper;
+import com.comichub.repository.CategoryRepository;
+import com.comichub.repository.ComicCategoryRepository;
 import com.comichub.repository.ComicRepository;
+import org.springframework.ai.retry.NonTransientAiException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.client.HttpClientErrorException;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +44,10 @@ class ReaderAiServiceTest {
 
     @Mock
     private ComicRepository comicRepository;
+    @Mock
+    private CategoryRepository categoryRepository;
+    @Mock
+    private ComicCategoryRepository comicCategoryRepository;
     @Mock
     private ComicMapper comicMapper;
     @Mock
@@ -36,6 +58,8 @@ class ReaderAiServiceTest {
     void setUp() {
         readerAiService = new ReaderAiService(
                 comicRepository,
+                categoryRepository,
+                comicCategoryRepository,
                 comicMapper,
                 chatClientBuilderProvider,
                 true);
@@ -60,6 +84,8 @@ class ReaderAiServiceTest {
     void chatFailsClearlyWhenAiIsDisabled() {
         ReaderAiService disabledService = new ReaderAiService(
                 comicRepository,
+                categoryRepository,
+                comicCategoryRepository,
                 comicMapper,
                 chatClientBuilderProvider,
                 false);
@@ -69,6 +95,48 @@ class ReaderAiServiceTest {
                 () -> disabledService.chat(new ReaderAiChatRequest("Gợi ý truyện", List.of())));
 
         assertEquals(503, exception.getStatusCode().value());
+    }
+
+    @Test
+    void explicitCategoryRequestRecommendsPublishedComicsFromThatCategory() {
+        Category humor = new Category();
+        humor.setId(7);
+        humor.setName("Hài hước");
+        Comic funnyComic = comic(12L);
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of(humor));
+        when(comicRepository.searchPublished(
+                eq("PUBLISHED"), eq(null), eq(7), eq(null), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(funnyComic)));
+        when(comicMapper.toSummaryResponse(funnyComic)).thenReturn(summary(12L));
+
+        ReaderAiChatResponse response = readerAiService.chat(
+                new ReaderAiChatRequest(
+                        "tìm cho tui truyện nào hài hước tí đi", List.of()));
+
+        assertTrue(response.reply().contains("Hài hước"));
+        assertEquals(List.of(12L),
+                response.recommendations().stream()
+                        .map(ComicSummaryResponse::id)
+                        .toList());
+        verifyNoInteractions(chatClientBuilderProvider);
+    }
+
+    @Test
+    void categoryRequestWithoutPublishedMatchesExplainsTheCatalogIsEmptyForThatCategory() {
+        Category humor = new Category();
+        humor.setId(7);
+        humor.setName("Hài hước");
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of(humor));
+        when(comicRepository.searchPublished(
+                eq("PUBLISHED"), eq(null), eq(7), eq(null), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        ReaderAiChatResponse response = readerAiService.chat(
+                new ReaderAiChatRequest("tìm truyện hài hước", List.of()));
+
+        assertTrue(response.reply().contains("chưa tìm thấy"));
+        assertEquals(List.of(), response.recommendations());
+        verifyNoInteractions(chatClientBuilderProvider);
     }
 
     @Test
@@ -83,9 +151,76 @@ class ReaderAiServiceTest {
         verifyNoInteractions(comicRepository, chatClientBuilderProvider);
     }
 
+    @Test
+    void providerUnauthorizedIsReportedAsAiFailureNotExpiredLogin() {
+        ChatClient.Builder builder = mock(ChatClient.Builder.class);
+        ChatClient chatClient = mock(ChatClient.class);
+        ChatClient.ChatClientRequestSpec requestSpec =
+                mock(ChatClient.ChatClientRequestSpec.class);
+        ChatClient.CallResponseSpec callResponseSpec =
+                mock(ChatClient.CallResponseSpec.class);
+        when(chatClientBuilderProvider.getIfAvailable()).thenReturn(builder);
+        when(builder.build()).thenReturn(chatClient);
+        when(chatClient.prompt()).thenReturn(requestSpec);
+        when(requestSpec.system(anyString())).thenReturn(requestSpec);
+        when(requestSpec.user(anyString())).thenReturn(requestSpec);
+        when(requestSpec.call()).thenReturn(callResponseSpec);
+        when(callResponseSpec.entity(ReaderAiModelResponse.class))
+                .thenThrow(HttpClientErrorException.create(
+                        HttpStatus.UNAUTHORIZED,
+                        "Unauthorized",
+                        HttpHeaders.EMPTY,
+                        new byte[0],
+                        StandardCharsets.UTF_8));
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of());
+        when(comicRepository.findByModerationStatusAndIsDeletedFalse(
+                eq("PUBLISHED"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(comic(1L))));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> readerAiService.chat(
+                        new ReaderAiChatRequest("Gợi ý truyện", List.of())));
+
+        assertEquals(502, exception.getStatusCode().value());
+        assertTrue(exception.getReason().contains("không liên quan phiên đăng nhập"));
+    }
+
+    @Test
+    void aiProviderFailureIsReportedAsBadGateway() {
+        ChatClient.Builder builder = mock(ChatClient.Builder.class);
+        ChatClient chatClient = mock(ChatClient.class);
+        ChatClient.ChatClientRequestSpec requestSpec =
+                mock(ChatClient.ChatClientRequestSpec.class);
+        ChatClient.CallResponseSpec callResponseSpec =
+                mock(ChatClient.CallResponseSpec.class);
+        when(chatClientBuilderProvider.getIfAvailable()).thenReturn(builder);
+        when(builder.build()).thenReturn(chatClient);
+        when(chatClient.prompt()).thenReturn(requestSpec);
+        when(requestSpec.system(anyString())).thenReturn(requestSpec);
+        when(requestSpec.user(anyString())).thenReturn(requestSpec);
+        when(requestSpec.call()).thenReturn(callResponseSpec);
+        when(callResponseSpec.entity(ReaderAiModelResponse.class))
+                .thenThrow(new NonTransientAiException("Provider request failed"));
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of());
+        when(comicRepository.findByModerationStatusAndIsDeletedFalse(
+                eq("PUBLISHED"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(comic(1L))));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> readerAiService.chat(
+                        new ReaderAiChatRequest("Gợi ý truyện", List.of())));
+
+        assertEquals(502, exception.getStatusCode().value());
+    }
+
     private Comic comic(Long id) {
         Comic comic = new Comic();
         comic.setId(id);
+        User author = new User();
+        author.setDisplayName("Author");
+        comic.setAuthor(author);
         return comic;
     }
 

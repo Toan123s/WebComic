@@ -110,6 +110,18 @@ class ModerationApiIntegrationTest {
     }
 
     @Test
+    void approvedChapterQueueIsAdminOnly() throws Exception {
+        mockMvc.perform(get("/api/moderation/chapters/approved")
+                        .with(user("moderator").roles("MODERATOR")))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/moderation/chapters/approved")
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+    }
+
+    @Test
     @Transactional
     void reportApiEnforcesWorkflowAndDashboardRole() throws Exception {
         User author = saveUser("moderation-report-author");

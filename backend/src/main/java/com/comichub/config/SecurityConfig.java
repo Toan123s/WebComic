@@ -17,9 +17,14 @@ import com.comichub.security.JwtService;
 import com.comichub.security.OAuthLoginFailureHandler;
 import com.comichub.security.OAuthLoginSuccessHandler;
 
+import jakarta.servlet.DispatcherType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -29,14 +34,14 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.AuthenticationEntryPoint;
-import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfigurationSource;
 
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
     @Bean
     public AuthenticationProvider authenticationProvider(
@@ -76,8 +81,18 @@ public class SecurityConfig {
                         userDetailsService
                 );
         AuthenticationEntryPoint authenticationEntryPoint =
-                (request, response, exception) -> response.sendError(
-                        401, "Cần xác thực để truy cập tài nguyên này");
+                (request, response, exception) -> {
+                    String authHeader = request.getHeader("Authorization");
+                    String authState = authHeader == null
+                            ? "missing Authorization header"
+                            : authHeader.regionMatches(true, 0, "Bearer ", 0, 7)
+                                    ? "Bearer token not accepted"
+                                    : "unsupported Authorization scheme";
+                    log.warn("Unauthenticated request to {} ({})",
+                            request.getRequestURI(), authState);
+                    response.sendError(
+                            401, "Cần xác thực để truy cập tài nguyên này");
+                };
         AccessDeniedHandler accessDeniedHandler =
                 (request, response, exception) -> response.sendError(
                         403, "Bạn không có quyền thực hiện thao tác này");
@@ -97,6 +112,8 @@ public class SecurityConfig {
 
                 // Cấu hình quyền truy cập
                 .authorizeHttpRequests(auth -> auth
+
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 
                         // Cho phép đăng nhập mà chưa cần JWT
                         .requestMatchers(
@@ -130,6 +147,7 @@ public class SecurityConfig {
                                 "/api/comics",
                                 "/api/comics/search",
                                 "/api/comics/*",
+                                "/api/comics/*/cover/*",
                                 "/api/comics/*/chapters",
                                 "/api/comics/*/comments",
                                 "/api/comics/*/categories",

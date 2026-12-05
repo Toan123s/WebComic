@@ -128,6 +128,16 @@ public class UserService {
         userRole.setRole(defaultRole);
         userRoleRepository.save(userRole);
 
+        if (Boolean.TRUE.equals(request.creatorSignup())) {
+            Role authorRole = roleRepository.findByName("AUTHOR")
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Không tìm thấy role Creator AUTHOR"));
+            UserRole authorAssignment = new UserRole();
+            authorAssignment.setUser(savedUser);
+            authorAssignment.setRole(authorRole);
+            userRoleRepository.save(authorAssignment);
+        }
+
         return userMapper.toResponse(savedUser);
     }
 

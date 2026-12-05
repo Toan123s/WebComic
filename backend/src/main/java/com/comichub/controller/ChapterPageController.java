@@ -2,6 +2,7 @@ package com.comichub.controller;
 
 import com.comichub.dto.chapter.ChapterPageResponse;
 import com.comichub.dto.chapter.PageOrderRequest;
+import com.comichub.service.ChapterImageDelivery;
 import com.comichub.service.ChapterPageService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
@@ -43,7 +44,7 @@ public class ChapterPageController {
     @PostMapping(
             value = "/api/chapters/{chapterId}/pages",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<List<ChapterPageResponse>> uploadPages(
             @PathVariable Long chapterId,
             @RequestParam("files") @NotEmpty List<MultipartFile> files) {
@@ -52,7 +53,7 @@ public class ChapterPageController {
     }
 
     @PutMapping("/api/chapters/{chapterId}/pages/order")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<List<ChapterPageResponse>> reorderPages(
             @PathVariable Long chapterId,
             @Valid @RequestBody PageOrderRequest request) {
@@ -61,20 +62,28 @@ public class ChapterPageController {
     }
 
     @DeleteMapping("/api/chapter-pages/{pageId}")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<Void> deletePage(@PathVariable Long pageId) {
         chapterPageService.deletePage(pageId);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/api/chapter-pages/{pageId}/image")
-    public ResponseEntity<Void> getPageImage(@PathVariable Long pageId) {
-        URI imageUrl = URI.create(chapterPageService.getImageUrl(pageId));
-        return ResponseEntity.status(HttpStatus.FOUND)
-                .location(imageUrl)
+    public ResponseEntity<?> getPageImage(@PathVariable Long pageId) {
+        ChapterImageDelivery delivery = chapterPageService.getImageDelivery(pageId);
+        if (delivery.isRedirect()) {
+            URI imageUrl = delivery.redirectUri();
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .location(imageUrl)
+                    .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                    .header("Referrer-Policy", "no-referrer")
+                    .build();
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(delivery.contentType()))
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .header("Referrer-Policy", "no-referrer")
-                .build();
+                .body(delivery.content());
     }
 }
 

@@ -40,7 +40,7 @@ public class ChapterController {
     }
 
     @PostMapping("/api/comics/{comicId}/chapters")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<ChapterResponse> createChapter(
             @PathVariable Long comicId,
             @Valid @RequestBody ChapterCreateRequest request) {
@@ -49,7 +49,7 @@ public class ChapterController {
     }
 
     @PatchMapping("/api/chapters/{id}")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<ChapterResponse> updateChapter(
             @PathVariable Long id,
             @Valid @RequestBody ChapterUpdateRequest request) {
@@ -57,7 +57,7 @@ public class ChapterController {
     }
 
     @PostMapping("/api/chapters/{id}/submit")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<ChapterResponse> submitForReview(@PathVariable Long id) {
         return ResponseEntity.ok(chapterService.submitForReview(id));
     }
@@ -69,7 +69,7 @@ public class ChapterController {
     }
 
     @DeleteMapping("/api/chapters/{id}")
-    @PreAuthorize("hasRole('AUTHOR') or hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name))")
     public ResponseEntity<Void> deleteChapter(@PathVariable Long id) {
         chapterService.deleteChapter(id);
         return ResponseEntity.noContent().build();

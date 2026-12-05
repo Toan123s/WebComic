@@ -1,11 +1,14 @@
 import axios from 'axios'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { getApiErrorMessage } from '../../services/api/apiClient'
 import { readerAiApi } from '../../services/api/readerAiApi'
 import type { ComicSummary } from '../../types/comic'
-import type { ReaderAiMessage } from '../../types/reader-ai'
+import type {
+  ReaderAiConversation,
+  ReaderAiMessage,
+} from '../../types/reader-ai'
 import './ReaderAiChat.css'
 
 interface ChatEntry extends ReaderAiMessage {
@@ -13,17 +16,67 @@ interface ChatEntry extends ReaderAiMessage {
 }
 
 export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' }) {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, session } = useAuth()
+  const userId = session?.userId ?? null
   const [messages, setMessages] = useState<ChatEntry[]>([])
+  const [conversations, setConversations] = useState<ReaderAiConversation[]>([])
+  const [conversationId, setConversationId] = useState<number | null>(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [requiresPlan, setRequiresPlan] = useState(false)
   const [sending, setSending] = useState(false)
+  const [loadedForUserId, setLoadedForUserId] = useState<number | null>(null)
+  const isHistoryReady = userId !== null && loadedForUserId === userId
+
+  useEffect(() => {
+    let active = true
+    if (userId === null) return () => { active = false }
+
+    readerAiApi.getConversations()
+      .then((items) => {
+        if (!active) return
+        setConversations(items)
+        setConversationId(items[0]?.id ?? null)
+        setMessages([])
+        setLoadedForUserId(userId)
+      })
+      .catch((requestError: unknown) => {
+        if (active) setError(getApiErrorMessage(requestError))
+      })
+
+    return () => { active = false }
+  }, [userId])
+
+  useEffect(() => {
+    let active = true
+    if (
+      conversationId === null
+      || userId === null
+      || loadedForUserId !== userId
+    ) {
+      return () => { active = false }
+    }
+
+    readerAiApi.getMessages(conversationId)
+      .then((items) => {
+        if (!active) return
+        setMessages(items.map(({ role, content, recommendations }) => ({
+          role,
+          content,
+          recommendations,
+        })))
+      })
+      .catch((requestError: unknown) => {
+        if (active) setError(getApiErrorMessage(requestError))
+      })
+
+    return () => { active = false }
+  }, [conversationId, loadedForUserId, userId])
 
   const submitMessage = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const content = message.trim()
-    if (!content || sending || !isAuthenticated) return
+    if (!content || sending || !isAuthenticated || !isHistoryReady) return
 
     setError('')
     setRequiresPlan(false)
@@ -31,11 +84,18 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
     setMessages((current) => [...current, { role: 'USER', content }])
     setSending(true)
     try {
-      const history = messages.slice(-8).map(({ role, content: text }) => ({
-        role,
-        content: text,
-      }))
-      const response = await readerAiApi.chat(content, history)
+      const response = await readerAiApi.chat(content, conversationId)
+      setConversationId(response.conversationId)
+      setConversations((current) => {
+        const existing = current.find((item) => item.id === response.conversationId)
+        const updated: ReaderAiConversation = {
+          id: response.conversationId,
+          title: existing?.title ?? content.slice(0, 120),
+          createdAt: existing?.createdAt ?? new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }
+        return [updated, ...current.filter((item) => item.id !== updated.id)]
+      })
       setMessages((current) => [
         ...current,
         {
@@ -50,7 +110,9 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
         : undefined
       if (status === 402) {
         setRequiresPlan(true)
-        setError('Gói ComicHub AI hoặc Creator đang hết hạn.')
+        setError(
+          'Chưa tìm thấy gói ComicHub AI hoặc Creator đang hoạt động. Nếu bạn vừa thanh toán, hãy kiểm tra lịch sử giao dịch trước khi thử thanh toán lại.',
+        )
       } else if (status === 404 || status === 405) {
         setError(
           'Backend đang chạy phiên bản chưa có API chat AI. Hãy khởi động lại backend rồi thử lại.',
@@ -62,6 +124,38 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
       setMessage(content)
     } finally {
       setSending(false)
+    }
+  }
+
+  const startNewConversation = async () => {
+    setError('')
+    try {
+      const conversation = await readerAiApi.createConversation()
+      setConversations((current) => [
+        conversation,
+        ...current.filter((item) => item.id !== conversation.id),
+      ])
+      setMessages([])
+      setConversationId(conversation.id)
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError))
+    }
+  }
+
+  const removeConversation = async () => {
+    if (conversationId === null || sending) return
+    if (!window.confirm('Xóa cuộc trò chuyện này và toàn bộ tin nhắn?')) return
+
+    const deletedId = conversationId
+    try {
+      await readerAiApi.deleteConversation(deletedId)
+      const remaining = conversations.filter((item) => item.id !== deletedId)
+      setConversations(remaining)
+      setMessages([])
+      setConversationId(remaining[0]?.id ?? null)
+      setError('')
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError))
     }
   }
 
@@ -84,13 +178,44 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
         </div>
       ) : (
         <>
-          <div aria-live="polite" className="reader-ai-messages" role="log">
-            {messages.length === 0 && (
+          <div className="reader-ai-conversation-controls">
+            <label className="sr-only" htmlFor="reader-ai-conversation">Cuộc trò chuyện</label>
+            <select
+              id="reader-ai-conversation"
+              onChange={(event) => {
+                setMessages([])
+                setConversationId(event.target.value ? Number(event.target.value) : null)
+              }}
+              value={isHistoryReady ? conversationId ?? '' : ''}
+            >
+              <option value="">Cuộc trò chuyện mới</option>
+              {(isHistoryReady ? conversations : []).map((conversation) => (
+                <option key={conversation.id} value={conversation.id}>
+                  {conversation.title}
+                </option>
+              ))}
+            </select>
+            <button disabled={sending || !isHistoryReady} onClick={startNewConversation} type="button">
+              Mới
+            </button>
+            <button
+              disabled={conversationId === null || sending || !isHistoryReady}
+              onClick={removeConversation}
+              type="button"
+            >
+              Xóa
+            </button>
+          </div>
+          <div aria-live="polite" aria-busy={sending} className="reader-ai-messages" role="log">
+            {!isHistoryReady && (
+              <p className="reader-ai-pending" role="status">Đang tải lịch sử...</p>
+            )}
+            {isHistoryReady && messages.length === 0 && (
               <p className="reader-ai-empty">
                 Hỏi về thể loại hoặc nội dung bạn muốn đọc. Mình sẽ gợi ý từ catalog truyện hiện có.
               </p>
             )}
-            {messages.map((entry, index) => (
+            {(isHistoryReady ? messages : []).map((entry, index) => (
               <div className={`reader-ai-message reader-ai-message--${entry.role.toLowerCase()}`} key={`${index}-${entry.role}`}>
                 <p>{entry.content}</p>
                 {entry.recommendations && entry.recommendations.length > 0 && (
@@ -112,7 +237,7 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
           {error && <p className="reader-ai-error" role="alert">{error}</p>}
           {requiresPlan && (
             <Link className="button button-secondary button-full" to="/plans?plan=READER_AI">
-              Xem gói và gia hạn
+              Kiểm tra gói và lịch sử thanh toán
             </Link>
           )}
           <form className="assistant-input reader-ai-form" onSubmit={submitMessage}>
@@ -124,12 +249,18 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
               placeholder={mode === 'creator' ? 'Tìm truyện tham khảo theo thể loại...' : 'Bạn muốn đọc truyện gì?'}
               value={message}
             />
-            <button aria-label="Gửi tin nhắn" disabled={sending || !message.trim()} type="submit">➤</button>
+            <button
+              aria-label="Gửi tin nhắn"
+              disabled={sending || !message.trim() || !isHistoryReady}
+              type="submit"
+            >
+              ➤
+            </button>
           </form>
           <small className="reader-ai-disclaimer">
             {mode === 'creator'
-              ? 'Trợ lý hiện gợi ý truyện tham khảo từ catalog; hội thoại không được lưu.'
-              : 'Gợi ý dựa trên nội dung truyện đã xuất bản; hội thoại không được lưu.'}
+              ? 'Hội thoại được lưu trong tài khoản của bạn; có thể xóa bất cứ lúc nào.'
+              : 'Lịch sử chat được lưu trong tài khoản của bạn; dùng “Xóa” để xóa cuộc trò chuyện.'}
           </small>
         </>
       )}

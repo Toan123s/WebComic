@@ -248,7 +248,6 @@ export function HomePage() {
         <>
           {featured && (
             <section className="home-hero">
-              <CoverImage className="home-hero-cover" src={featured.coverUrl} title={featured.title} />
               <div className="home-hero-copy">
                 <div className="hero-tags">
                   <span className="hero-tag">MANGA</span>

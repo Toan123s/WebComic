@@ -35,6 +35,10 @@
   gap: 18px;
 }
 
+.subscription-plans--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .subscription-plan {
   display: flex;
   flex-direction: column;
@@ -83,6 +87,33 @@
   font-size: 13px;
 }
 
+.subscription-plan__terms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.subscription-plan__term {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.subscription-plan__term .subscription-plan__price {
+  margin: 0;
+}
+
+.subscription-plan__savings {
+  margin: 0;
+  color: #a7e7bd;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .subscription-plan__button {
   display: inline-flex;
   min-height: 46px;
@@ -102,6 +133,126 @@
   color: #a1a1a9;
   background: #303139;
   cursor: not-allowed;
+}
+
+.subscription-plan__login {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.subscription-plan__login a {
+  color: #ffad95;
+  font-weight: 750;
+  text-decoration: underline;
+}
+
+.subscription-plan__term .subscription-plan__button {
+  margin-top: auto;
+}
+
+.payment-history {
+  margin-top: 32px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+}
+
+.payment-history__heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.payment-history__heading h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.payment-history__heading p,
+.payment-history__empty,
+.payment-history__details span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.payment-history__heading p {
+  margin: 0;
+}
+
+.payment-history__list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.payment-history__order {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.payment-history__details {
+  display: grid;
+  gap: 5px;
+}
+
+.payment-history__reference {
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+
+.payment-history__action {
+  color: #ffad95;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+.payment-history__action--button {
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.payment-history__action--button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.payment-history__amount {
+  white-space: nowrap;
+}
+
+.payment-history__status {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.payment-history__status--paid {
+  color: #a7e7bd;
+}
+
+.payment-history__status--pending {
+  color: #f0c79f;
+}
+
+.payment-history__status--failed {
+  color: #ff9a83;
 }
 
 .subscription-page__error {
@@ -199,5 +350,18 @@
 
   .payment-result__actions {
     flex-direction: column;
+  }
+
+  .payment-history {
+    padding: 18px;
+  }
+
+  .payment-history__order {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+
+  .payment-history__status {
+    grid-column: 1 / -1;
   }
 }

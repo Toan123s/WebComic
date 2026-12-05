@@ -92,6 +92,33 @@ class UserServiceTest {
     }
 
     @Test
+    void creatorRegistrationAssignsAuthorRoleForRenewableStudioAccess() {
+        Role userRole = new Role();
+        userRole.setName("USER");
+        Role authorRole = new Role();
+        authorRole.setName("AUTHOR");
+        when(userRepository.existsByUsername("creator")).thenReturn(false);
+        when(userRepository.existsByEmail("creator@example.test")).thenReturn(false);
+        when(passwordEncoder.encode("password123")).thenReturn("encoded");
+        when(userRepository.save(any(User.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(roleRepository.findByName("USER")).thenReturn(Optional.of(userRole));
+        when(roleRepository.findByName("AUTHOR")).thenReturn(Optional.of(authorRole));
+
+        userService.createUser(new UserCreateRequest(
+                "creator", "creator@example.test", "password123", "Creator", null, null, true));
+
+        org.mockito.ArgumentCaptor<UserRole> assignments =
+                org.mockito.ArgumentCaptor.forClass(UserRole.class);
+        verify(userRoleRepository, org.mockito.Mockito.times(2)).save(assignments.capture());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                List.of("USER", "AUTHOR"),
+                assignments.getAllValues().stream()
+                        .map(assignment -> assignment.getRole().getName())
+                        .toList());
+    }
+
+    @Test
     void registrationFailsExplicitlyWhenDefaultRoleIsMissing() {
         when(userRepository.existsByUsername("reader")).thenReturn(false);
         when(userRepository.existsByEmail("reader@example.test")).thenReturn(false);

@@ -15,6 +15,8 @@ import com.comichub.repository.ComicRevisionRepository;
 import com.comichub.repository.ModerationLogRepository;
 import com.comichub.repository.UserRepository;
 import com.comichub.service.ComicService;
+import com.comichub.service.ChapterImageStorageService;
+import com.comichub.service.ComicModerationService;
 import com.comichub.service.FileStorageService;
 import com.comichub.service.S3StorageService;
 import org.junit.jupiter.api.AfterEach;
@@ -73,6 +75,10 @@ class ComicServiceTest {
     private FileStorageService fileStorageService;
     @Mock
     private S3StorageService s3StorageService;
+    @Mock
+    private ChapterImageStorageService chapterImageStorageService;
+    @Mock
+    private ComicModerationService comicModerationService;
 
     @InjectMocks
     private ComicService comicService;
@@ -115,6 +121,83 @@ class ComicServiceTest {
     }
 
     @Test
+    void submitAutoApprovesMetadataWhenAiConfidenceIsHigh() {
+        Comic comic = draftComic(12L, "Comic title", "Safe synopsis");
+        when(comicRepository.findWithAuthorById(12L)).thenReturn(Optional.of(comic));
+        when(comicModerationService.assess("Comic title", "Safe synopsis"))
+                .thenReturn(new ComicModerationService.Assessment(
+                        ComicModerationService.Action.APPROVE,
+                        "NONE",
+                        0.96,
+                        "Metadata không có dấu hiệu vi phạm."));
+        when(comicRepository.save(any(Comic.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        comicService.submitForReview(12L);
+
+        assertEquals("APPROVED", comic.getModerationStatus());
+        assertNull(comic.getReviewer());
+        assertNull(comic.getRejectReason());
+        assertNotNull(comic.getSubmittedAt());
+        assertNotNull(comic.getReviewedAt());
+    }
+
+    @Test
+    void submitAutoRejectsMetadataOnlyForHighConfidencePolicyViolation() {
+        Comic comic = draftComic(12L, "Comic title", "Unsafe targeted abuse");
+        when(comicRepository.findWithAuthorById(12L)).thenReturn(Optional.of(comic));
+        when(comicModerationService.assess("Comic title", "Unsafe targeted abuse"))
+                .thenReturn(new ComicModerationService.Assessment(
+                        ComicModerationService.Action.REJECT,
+                        "HATE",
+                        0.97,
+                        "Mô tả công kích một nhóm người."));
+        when(comicRepository.save(any(Comic.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        comicService.submitForReview(12L);
+
+        assertEquals("REJECTED", comic.getModerationStatus());
+        assertNull(comic.getReviewer());
+        assertNotNull(comic.getReviewedAt());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                comic.getRejectReason().contains("Mô tả công kích"));
+    }
+
+    @Test
+    void lowConfidenceAiDecisionRemainsInModeratorQueue() {
+        Comic comic = draftComic(12L, "Comic title", "Ambiguous synopsis");
+        when(comicRepository.findWithAuthorById(12L)).thenReturn(Optional.of(comic));
+        when(comicModerationService.assess("Comic title", "Ambiguous synopsis"))
+                .thenReturn(new ComicModerationService.Assessment(
+                        ComicModerationService.Action.APPROVE,
+                        "NONE",
+                        0.72,
+                        "Thiếu ngữ cảnh."));
+        when(comicRepository.save(any(Comic.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        comicService.submitForReview(12L);
+
+        assertEquals("PENDING", comic.getModerationStatus());
+        assertNull(comic.getReviewer());
+        assertNull(comic.getReviewedAt());
+        assertNotNull(comic.getSubmittedAt());
+    }
+
+    private Comic draftComic(Long id, String title, String description) {
+        Comic comic = new Comic();
+        comic.setId(id);
+        comic.setAuthor(author);
+        comic.setTitle(title);
+        comic.setDescription(description);
+        comic.setModerationStatus("DRAFT");
+        comic.setPublicationStatus("ONGOING");
+        comic.setIsDeleted(false);
+        return comic;
+    }
+
+    @Test
     void uploadingCoverOnDraftReplacesStoredCoverAfterCommit() {
         Comic comic = new Comic();
         comic.setId(12L);
@@ -128,9 +211,9 @@ class ComicServiceTest {
         when(fileStorageService.validate(any())).thenReturn(
                 new FileStorageService.ValidatedImage(
                         new byte[] {1}, "image/png", ".png", 1, 1, 1));
-        when(s3StorageService.createComicCoverKey(12L, ".png"))
+        when(chapterImageStorageService.createCoverKey(12L, ".png"))
                 .thenReturn("covers/12/22222222-2222-2222-2222-222222222222.png");
-        when(s3StorageService.comicCoverObjectKey(
+        when(chapterImageStorageService.coverObjectKey(
                 12L, "11111111-1111-1111-1111-111111111111.jpg"))
                 .thenReturn("covers/12/11111111-1111-1111-1111-111111111111.jpg");
         when(comicRepository.save(any(Comic.class)))
@@ -145,10 +228,10 @@ class ComicServiceTest {
         assertEquals(
                 "/api/comics/12/cover/22222222-2222-2222-2222-222222222222.png",
                 comic.getCoverUrl());
-        verify(s3StorageService).upload(
+        verify(chapterImageStorageService).upload(
                 eq("covers/12/22222222-2222-2222-2222-222222222222.png"), any());
         completeTransaction(TransactionSynchronization.STATUS_COMMITTED);
-        verify(s3StorageService).delete(
+        verify(chapterImageStorageService).delete(
                 "covers/12/11111111-1111-1111-1111-111111111111.jpg");
     }
 
@@ -168,7 +251,7 @@ class ComicServiceTest {
         when(fileStorageService.validate(any())).thenReturn(
                 new FileStorageService.ValidatedImage(
                         new byte[] {1}, "image/png", ".png", 1, 1, 1));
-        when(s3StorageService.createComicCoverKey(12L, ".png"))
+        when(chapterImageStorageService.createCoverKey(12L, ".png"))
                 .thenReturn("covers/12/33333333-3333-3333-3333-333333333333.png");
         when(comicRevisionRepository.save(any(ComicRevision.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -186,7 +269,7 @@ class ComicServiceTest {
                 "/api/comics/12/cover/33333333-3333-3333-3333-333333333333.png",
                 revision.getValue().getCoverUrl());
         completeTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
-        verify(s3StorageService).delete(
+        verify(chapterImageStorageService).delete(
                 "covers/12/33333333-3333-3333-3333-333333333333.png");
     }
 

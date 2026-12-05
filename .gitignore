@@ -7,6 +7,9 @@
 uploads/*
 !uploads/.gitkeep
 
+# ===== Tài khoản demo local (chứa mật khẩu) =====
+/database/seed/LOCAL_DEMO_ACCOUNTS.md
+
 # ===== IDE (nếu mở VS Code/IntelliJ từ thư mục gốc) =====
 .idea/
 .vscode/

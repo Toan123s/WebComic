@@ -4,6 +4,12 @@ function hasRole(roles: readonly string[], role: string): boolean {
   return roles.some((value) => value.trim().toUpperCase().replace(/^ROLE_/, '') === role)
 }
 
+export function hasWorkspaceRole(roles: readonly string[]): boolean {
+  return hasRole(roles, 'ADMIN')
+    || hasRole(roles, 'MODERATOR')
+    || hasRole(roles, 'AUTHOR')
+}
+
 export function getRoleHomePath(roles: readonly string[]): string {
   if (hasRole(roles, 'ADMIN')) return '/admin'
   if (hasRole(roles, 'MODERATOR')) return '/admin/comics'
@@ -27,12 +33,24 @@ export function canAccessPath(pathname: string, roles: readonly string[]): boole
   return true
 }
 
+function isWorkspacePath(pathname: string): boolean {
+  return pathname === '/studio'
+    || pathname.startsWith('/studio/')
+    || pathname === '/admin'
+    || pathname.startsWith('/admin/')
+}
+
 export function getPostLoginPath(
   session: AuthSession,
   requestedPath?: string,
 ): string {
-  if (requestedPath && canAccessPath(requestedPath, session.roles)) {
+  const roleHomePath = getRoleHomePath(session.roles)
+  if (
+    requestedPath &&
+    canAccessPath(requestedPath, session.roles) &&
+    (roleHomePath === '/' || isWorkspacePath(requestedPath))
+  ) {
     return requestedPath
   }
-  return getRoleHomePath(session.roles)
+  return roleHomePath
 }

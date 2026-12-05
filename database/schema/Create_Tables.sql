@@ -21,6 +21,8 @@ GO
    0. Xóa bảng cũ (theo thứ tự ngược của khóa ngoại)
    --------------------------------------------------------------------- */
 DROP TABLE IF EXISTS notifications;
+DROP TABLE IF EXISTS reader_ai_chat_messages;
+DROP TABLE IF EXISTS reader_ai_conversations;
 DROP TABLE IF EXISTS moderation_logs;
 DROP TABLE IF EXISTS reports;
 DROP TABLE IF EXISTS reading_history;
@@ -65,6 +67,32 @@ CREATE TABLE users (
     CONSTRAINT UQ_users_username UNIQUE (username),
     CONSTRAINT UQ_users_email    UNIQUE (email),
     CONSTRAINT CK_users_status   CHECK (status IN ('ACTIVE', 'BANNED', 'INACTIVE'))
+);
+GO
+
+CREATE TABLE reader_ai_conversations (
+    id         BIGINT IDENTITY(1,1) NOT NULL,
+    user_id    BIGINT NOT NULL,
+    title      NVARCHAR(120) NOT NULL,
+    created_at DATETIME2 NOT NULL,
+    updated_at DATETIME2 NOT NULL,
+    CONSTRAINT PK_reader_ai_conversations PRIMARY KEY (id),
+    CONSTRAINT FK_reader_ai_conversations_user FOREIGN KEY (user_id)
+        REFERENCES users(id) ON DELETE CASCADE
+);
+GO
+
+CREATE TABLE reader_ai_chat_messages (
+    id                     BIGINT IDENTITY(1,1) NOT NULL,
+    conversation_id        BIGINT NOT NULL,
+    role                   VARCHAR(10) NOT NULL,
+    content                NVARCHAR(MAX) NOT NULL,
+    recommended_comic_ids  NVARCHAR(500) NULL,
+    created_at             DATETIME2 NOT NULL,
+    CONSTRAINT PK_reader_ai_chat_messages PRIMARY KEY (id),
+    CONSTRAINT FK_reader_ai_chat_messages_conversation FOREIGN KEY (conversation_id)
+        REFERENCES reader_ai_conversations(id) ON DELETE CASCADE,
+    CONSTRAINT CK_reader_ai_chat_messages_role CHECK (role IN ('USER', 'ASSISTANT'))
 );
 GO
 
@@ -178,6 +206,7 @@ CREATE TABLE payment_orders (
     txn_ref                 VARCHAR(64) NOT NULL,
     plan_code               VARCHAR(20) NOT NULL,
     amount_vnd              BIGINT NOT NULL,
+    duration_months         INT NOT NULL,
     status                  VARCHAR(20) NOT NULL,
     gateway_transaction_no  VARCHAR(100) NULL,
     response_code           VARCHAR(10) NULL,
@@ -190,6 +219,10 @@ CREATE TABLE payment_orders (
     CONSTRAINT FK_payment_orders_user FOREIGN KEY (user_id)
         REFERENCES users(id) ON DELETE CASCADE,
     CONSTRAINT CK_payment_orders_plan CHECK (plan_code IN ('READER_AI', 'CREATOR')),
+    CONSTRAINT CK_payment_orders_duration_months CHECK (
+        (plan_code = 'READER_AI' AND duration_months IN (1, 6))
+        OR (plan_code = 'CREATOR' AND duration_months = 1)
+    ),
     CONSTRAINT CK_payment_orders_status CHECK (status IN ('PENDING', 'PAID', 'FAILED')),
     CONSTRAINT CK_payment_orders_amount CHECK (amount_vnd > 0)
 );
@@ -570,6 +603,12 @@ CREATE INDEX IX_reading_history_user_at ON reading_history (user_id, read_at DES
 -- Token: dọn token hết hạn, tìm token theo user
 CREATE INDEX IX_refresh_tokens_user_id ON refresh_tokens (user_id);
 
+-- Lịch sử hội thoại AI theo tài khoản
+CREATE INDEX IX_reader_ai_conversations_user_updated
+    ON reader_ai_conversations (user_id, updated_at DESC);
+CREATE INDEX IX_reader_ai_chat_messages_conversation
+    ON reader_ai_chat_messages (conversation_id, id);
+
 -- Report: moderator lọc theo trạng thái, tra theo đối tượng bị report
 CREATE INDEX IX_reports_status ON reports (status, created_at DESC);
 CREATE INDEX IX_reports_target ON reports (target_type, target_id);
@@ -578,5 +617,5 @@ CREATE INDEX IX_reports_target ON reports (target_type, target_id);
 CREATE INDEX IX_moderation_logs_comic ON moderation_logs (comic_id, created_at DESC);
 GO
 
-PRINT N'Tao bang ComicHub thanh cong (16 bang).';
+PRINT N'Tao bang ComicHub thanh cong (18 bang).';
 GO

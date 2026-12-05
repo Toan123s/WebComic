@@ -41,6 +41,9 @@ public class PaymentOrder {
     @Column(name = "amount_vnd", nullable = false)
     private Long amountVnd;
 
+    @Column(name = "duration_months", nullable = false)
+    private int durationMonths;
+
     @Column(nullable = false, length = 20, columnDefinition = "VARCHAR(20)")
     private String status;
 

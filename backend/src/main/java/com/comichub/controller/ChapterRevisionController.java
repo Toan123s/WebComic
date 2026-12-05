@@ -5,6 +5,7 @@ import com.comichub.dto.chapter.ChapterRevisionCreateRequest;
 import com.comichub.dto.chapter.ChapterRevisionResponse;
 import com.comichub.dto.chapter.ChapterRevisionUpdateRequest;
 import com.comichub.dto.chapter.PageOrderRequest;
+import com.comichub.service.ChapterImageDelivery;
 import com.comichub.service.ChapterRevisionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
@@ -39,7 +40,7 @@ public class ChapterRevisionController {
     }
 
     @PostMapping("/api/chapters/{chapterId}/revisions")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<ChapterRevisionResponse> createDraft(
             @PathVariable Long chapterId,
             @Valid @RequestBody(required = false) ChapterRevisionCreateRequest request) {
@@ -55,7 +56,7 @@ public class ChapterRevisionController {
     }
 
     @PatchMapping("/api/chapter-revisions/{revisionId}")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<ChapterRevisionResponse> updateDraft(
             @PathVariable Long revisionId,
             @Valid @RequestBody ChapterRevisionUpdateRequest request) {
@@ -64,7 +65,7 @@ public class ChapterRevisionController {
     }
 
     @PostMapping("/api/chapter-revisions/{revisionId}/pages")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<List<ChapterPageResponse>> uploadPages(
             @PathVariable Long revisionId,
             @RequestParam("files") @NotEmpty List<MultipartFile> files) {
@@ -73,7 +74,7 @@ public class ChapterRevisionController {
     }
 
     @PutMapping("/api/chapter-revisions/{revisionId}/pages/order")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<List<ChapterPageResponse>> reorderPages(
             @PathVariable Long revisionId,
             @Valid @RequestBody PageOrderRequest request) {
@@ -82,21 +83,21 @@ public class ChapterRevisionController {
     }
 
     @DeleteMapping("/api/chapter-revision-pages/{pageId}")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<Void> deletePage(@PathVariable Long pageId) {
         chapterRevisionService.deleteDraftPage(pageId);
         return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/api/chapter-revisions/{revisionId}")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<Void> deleteDraft(@PathVariable Long revisionId) {
         chapterRevisionService.deleteDraft(revisionId);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/api/chapter-revisions/{revisionId}/submit")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<ChapterRevisionResponse> submit(
             @PathVariable Long revisionId) {
         return ResponseEntity.ok(chapterRevisionService.submit(revisionId));
@@ -104,12 +105,21 @@ public class ChapterRevisionController {
 
     @GetMapping("/api/chapter-revision-pages/{pageId}/image")
     @PreAuthorize("hasAnyRole('AUTHOR', 'MODERATOR', 'ADMIN')")
-    public ResponseEntity<Void> getPageImage(@PathVariable Long pageId) {
-        URI imageUrl = URI.create(chapterRevisionService.getRevisionPageImageUrl(pageId));
-        return ResponseEntity.status(HttpStatus.FOUND)
-                .location(imageUrl)
+    public ResponseEntity<?> getPageImage(@PathVariable Long pageId) {
+        ChapterImageDelivery delivery =
+                chapterRevisionService.getRevisionPageImageDelivery(pageId);
+        if (delivery.isRedirect()) {
+            URI imageUrl = delivery.redirectUri();
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .location(imageUrl)
+                    .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                    .header("Referrer-Policy", "no-referrer")
+                    .build();
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(delivery.contentType()))
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .header("Referrer-Policy", "no-referrer")
-                .build();
+                .body(delivery.content());
     }
 }

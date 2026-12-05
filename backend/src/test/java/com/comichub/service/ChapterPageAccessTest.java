@@ -22,9 +22,10 @@ class ChapterPageAccessTest {
         ChapterService chapterService = mock(ChapterService.class);
         ChapterPageRepository pageRepository = mock(ChapterPageRepository.class);
         FileStorageService fileStorageService = mock(FileStorageService.class);
-        S3StorageService s3StorageService = mock(S3StorageService.class);
+        ChapterImageStorageService imageStorageService =
+                mock(ChapterImageStorageService.class);
         ChapterPageService service = new ChapterPageService(
-                chapterService, pageRepository, fileStorageService, s3StorageService);
+                chapterService, pageRepository, fileStorageService, imageStorageService);
 
         Chapter chapter = new Chapter();
         chapter.setId(21L);
@@ -36,8 +37,7 @@ class ChapterPageAccessTest {
         org.mockito.Mockito.doThrow(new AccessDeniedException("forbidden"))
                 .when(chapterService).getAccessibleChapter(21L);
 
-        assertThrows(AccessDeniedException.class, () -> service.getImageUrl(41L));
-        verify(s3StorageService, never()).createPresignedGetUrl(
-                "chapters/12/21/page.png");
+        assertThrows(AccessDeniedException.class, () -> service.getImageDelivery(41L));
+        verify(imageStorageService, never()).getImage("chapters/12/21/page.png");
     }
 }

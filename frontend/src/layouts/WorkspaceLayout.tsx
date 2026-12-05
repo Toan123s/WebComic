@@ -1,7 +1,9 @@
 import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
 import { getApiErrorMessage } from '../services/api/apiClient'
+import { subscriptionApi } from '../services/api/subscriptionApi'
+import type { SubscriptionOverview } from '../types/subscription'
 import './WorkspaceLayout.css'
 
 type WorkspaceKind = 'creator' | 'admin'
@@ -11,6 +13,7 @@ const navigation: Record<WorkspaceKind, Array<{ to: string; label: string; end?:
     { to: '/studio', label: 'Tổng quan', end: true, icon: '▦' },
     { to: '/studio/comics', label: 'Truyện của tôi', icon: '▣' },
     { to: '/studio/chapters', label: 'Quản lý chương', icon: '▤' },
+    { to: '/studio/plans', label: 'Gói Creator', icon: '◇' },
     { to: '/studio/profile', label: 'Hồ sơ tác giả', icon: '◎' },
     { to: '/studio/ai', label: 'Trợ lý sáng tác', icon: '✳' },
   ],
@@ -37,6 +40,8 @@ export function WorkspaceLayout({ kind }: { kind: WorkspaceKind }) {
   const location = useLocation()
   const navigate = useNavigate()
   const [logoutError, setLogoutError] = useState('')
+  const [creatorSubscription, setCreatorSubscription] = useState<SubscriptionOverview | null>(null)
+  const [subscriptionError, setSubscriptionError] = useState('')
   const currentHeading = headings[kind]
   const currentPath = location.pathname
   const isAdmin = kind === 'admin'
@@ -47,6 +52,19 @@ export function WorkspaceLayout({ kind }: { kind: WorkspaceKind }) {
   const activeNavigation = visibleNavigation
     .filter((item) => currentPath === item.to || (!item.end && currentPath.startsWith(`${item.to}/`)))
     .sort((left, right) => right.to.length - left.to.length)[0]
+
+  useEffect(() => {
+    if (kind !== 'creator') return
+    let active = true
+    subscriptionApi.getMine()
+      .then((overview) => {
+        if (active) setCreatorSubscription(overview)
+      })
+      .catch((error: unknown) => {
+        if (active) setSubscriptionError(getApiErrorMessage(error))
+      })
+    return () => { active = false }
+  }, [kind])
 
   const handleLogout = async () => {
     setLogoutError('')
@@ -61,7 +79,7 @@ export function WorkspaceLayout({ kind }: { kind: WorkspaceKind }) {
   return (
     <div className={`workspace-shell workspace-shell--${kind}`}>
       <aside className="workspace-sidebar">
-        <Link aria-label="ComicHub" className="workspace-brand" to="/">
+        <Link aria-label="ComicHub" className="workspace-brand" to={isAdmin ? '/admin' : '/studio'}>
           <span className="brand-mark">C</span>
           <span>ComicHub<small>{currentHeading.label}</small></span>
         </Link>
@@ -85,7 +103,9 @@ export function WorkspaceLayout({ kind }: { kind: WorkspaceKind }) {
             <span><strong>Khu vực quản trị</strong><small>Quyền truy cập được xác thực bởi máy chủ.</small></span>
           </div>
         )}
-        <Link className="workspace-reader-link" to="/">← Quay về trang đọc</Link>
+        {kind === 'creator' && (
+          <Link className="workspace-reader-link" to="/studio/plans">Quản lý gói Creator</Link>
+        )}
       </aside>
 
       <div className="workspace-main">
@@ -104,7 +124,6 @@ export function WorkspaceLayout({ kind }: { kind: WorkspaceKind }) {
             </div>
           )}
           <div className="workspace-account">
-            {!isAdmin && <Link className="workspace-topbar-reader-link" to="/">Mở trang đọc ↗</Link>}
             <span className="workspace-avatar" aria-hidden="true">
               {(session?.displayName || session?.username || '?').slice(0, 1).toUpperCase()}
             </span>
@@ -116,6 +135,17 @@ export function WorkspaceLayout({ kind }: { kind: WorkspaceKind }) {
           </div>
         </header>
         {logoutError && <p className="inline-notice" role="alert">Không thể hoàn tất đăng xuất: {logoutError}</p>}
+        {kind === 'creator' && subscriptionError && (
+          <p className="inline-notice" role="alert">
+            Không thể tải trạng thái gói Creator: {subscriptionError}
+          </p>
+        )}
+        {kind === 'creator' && creatorSubscription && !creatorSubscription.creatorAccessActive && (
+          <aside className="workspace-subscription-notice" role="status">
+            <span>Gói Creator chưa hoạt động. Bạn vẫn có thể xem Studio và gia hạn; thao tác sáng tác đang tạm khóa.</span>
+            <Link to="/studio/plans">Gia hạn gói Creator</Link>
+          </aside>
+        )}
         <div className="workspace-content">
           <Outlet />
         </div>
