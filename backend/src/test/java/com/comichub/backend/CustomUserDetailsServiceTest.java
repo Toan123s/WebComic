@@ -2,8 +2,8 @@ package com.comichub.backend;
 
 import com.comichub.entity.User;
 import com.comichub.repository.UserRepository;
-import com.comichub.repository.UserRoleRepository;
 import com.comichub.security.CustomUserDetailsService;
+import com.comichub.service.SubscriptionAccessService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -24,7 +24,7 @@ class CustomUserDetailsServiceTest {
     @Mock
     private UserRepository userRepository;
     @Mock
-    private UserRoleRepository userRoleRepository;
+    private SubscriptionAccessService subscriptionAccessService;
     @InjectMocks
     private CustomUserDetailsService service;
 
@@ -36,7 +36,7 @@ class CustomUserDetailsServiceTest {
         user.setPasswordHash("hash");
         user.setStatus("ACTIVE");
         when(userRepository.findByUsername("creator")).thenReturn(Optional.of(user));
-        when(userRoleRepository.findRoleNamesByUserId(7L))
+        when(subscriptionAccessService.effectiveRoleNames(7L))
                 .thenReturn(List.of("AUTHOR", "USER"));
 
         UserDetails details = service.loadUserByUsername("creator");
@@ -55,7 +55,7 @@ class CustomUserDetailsServiceTest {
         user.setPasswordHash("hash");
         user.setStatus("ACTIVE");
         when(userRepository.findByUsername("unassigned")).thenReturn(Optional.of(user));
-        when(userRoleRepository.findRoleNamesByUserId(8L))
+        when(subscriptionAccessService.effectiveRoleNames(8L))
                 .thenReturn(List.of("GUEST", "SUPER_ADMIN", " "));
 
         UserDetails details = service.loadUserByUsername("unassigned");
@@ -71,7 +71,7 @@ class CustomUserDetailsServiceTest {
         user.setPasswordHash("hash");
         user.setStatus("DISABLED");
         when(userRepository.findByUsername("disabled")).thenReturn(Optional.of(user));
-        when(userRoleRepository.findRoleNamesByUserId(9L)).thenReturn(List.of("USER"));
+        when(subscriptionAccessService.effectiveRoleNames(9L)).thenReturn(List.of("USER"));
 
         UserDetails details = service.loadUserByUsername("disabled");
 

@@ -1,7 +1,7 @@
 /*
    Dữ liệu seed local cho Andy Comics #20 (June 1948).
    Chỉ chạy trên database phát triển comichub; không chạy trên production.
-   Ảnh được chép vào uploads/local bằng SeedAndyComics20.ps1.
+   Ảnh nguồn mặc định ở Pictures/Andy/Andy-020; script chép trang vào uploads/local.
 */
 
 USE comichub;

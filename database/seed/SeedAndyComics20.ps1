@@ -1,6 +1,5 @@
 param(
-    [Parameter(Mandatory = $true)]
-    [string] $SourceDirectory,
+    [string] $SourceDirectory = (Join-Path $PSScriptRoot '..\..\Pictures\Andy\Andy-020'),
 
     [string] $UploadsDirectory = (Join-Path $PSScriptRoot '..\..\uploads')
 )

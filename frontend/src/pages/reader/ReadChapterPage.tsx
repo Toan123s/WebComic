@@ -91,10 +91,10 @@ export function ReadChapterPage() {
   useEffect(() => {
     if (loading || !pages.length) return
     const timer = window.setTimeout(() => {
-      pageElements.current.get(currentPage)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      pageElements.current.get(requestedPage)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }, 100)
     return () => window.clearTimeout(timer)
-  }, [currentPage, loading, pages.length])
+  }, [loading, pages.length, requestedPage])
 
   useEffect(() => {
     if (!pages.length || !('IntersectionObserver' in window)) return

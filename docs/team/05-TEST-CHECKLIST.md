@@ -7,14 +7,15 @@ Chỉ đánh dấu `[x]` sau khi chạy test. Chức năng chưa triển khai gh
 - [x] Backend khởi động.
 - [x] SQL Server kết nối.
 - [x] Schema khớp Entity với `ddl-auto=validate`.
-- [ ] Frontend khởi động/build.
-- [ ] CORS đúng môi trường.
+- [x] Frontend dev server/UI smoke test (2026-12-05; home, genre search, comic detail, plans, login).
+- [x] Frontend TypeScript production build và ESLint pass (2026-12-05).
+- [x] CORS local Vite `127.0.0.1:5173` → backend `localhost:8080` hoạt động; production CORS chưa kiểm tra.
 - [ ] Không có secret trong repository.
 - [x] Dữ liệu test dùng transaction rollback/UUID/temp directory; có thể tái chạy mà không giữ dữ liệu kiểm thử.
 
 ## 3. Authentication/Security
 - [x] Login hợp lệ.
-- [ ] Password sai và user không tồn tại bị từ chối.
+- [ ] Password sai trên user tồn tại chưa smoke-test; user không tồn tại bị từ chối với thông báo thân thiện (local UI/API, 2026-12-05).
 - [x] Login trả access token và refresh token; refresh token chỉ lưu dạng digest.
 - [x] Access token sai chữ ký, sai issuer/type hoặc hết hạn bị từ chối.
 - [x] Refresh token hợp lệ rotate đúng một lần; token cũ dùng lại thu hồi các phiên refresh còn hoạt động.
@@ -91,6 +92,7 @@ Chỉ đánh dấu `[x]` sau khi chạy test. Chức năng chưa triển khai gh
 - [x] History chỉ thuộc user hiện tại; không đọc/xóa history người khác.
 - [x] USER/AUTHOR lưu được tiến độ của chapter public; chapter ẩn hoặc số trang không tồn tại bị từ chối.
 - [x] Tiến độ được upsert theo comic, không tạo nhiều hàng cho cùng user/comic.
+- [ ] Resume từ URL `/read/{chapterId}?page=N` chưa xác nhận: mở trực tiếp `/read/10035?page=10` hiển thị trang 1; cần kiểm tra lại qua link lịch sử khi có tài khoản đăng nhập.
 - [x] Rating chỉ nhận điểm 1–5; review đúng 300 ký tự được nhận, 301 bị từ chối.
 - [x] PUT cập nhật rating hiện có thay vì tạo bản ghi trùng; điểm trung bình và số lượt được tính đúng.
 
@@ -105,16 +107,16 @@ Chỉ đánh dấu `[x]` sau khi chạy test. Chức năng chưa triển khai gh
 - [x] User không truy cập API quản trị hoặc tự nâng role.
 
 ## 9. Frontend/integration/regression
-- [ ] Form/login có loading và error.
-- [ ] Validation hiển thị rõ.
-- [ ] Public/protected routes hoạt động đúng.
+- [x] Login hiển thị loading và thông báo lỗi thân thiện cho thông tin xác thực sai (local UI, 2026-12-05).
+- [ ] Validation toàn frontend chưa kiểm tra; form đăng ký báo rõ khi mật khẩu xác nhận không khớp (local UI, 2026-12-05).
+- [x] Public home/catalog/detail hoạt động; protected `/reader/profile` chuyển về login khi chưa đăng nhập (local UI, 2026-12-05).
 - [ ] API error hiển thị thân thiện; danh sách có empty state.
 - [ ] Pagination hoạt động nếu có.
-- [ ] Reader/Creator/Admin layout phù hợp và responsive.
+- [ ] Reader/Creator/Admin responsive chưa kiểm tra; home/login ở viewport 375px không tràn ngang (2026-12-05).
 - [ ] Frontend types khớp response thật.
 - [ ] User CRUD và Auth hiện có không bị phá.
-- [x] Backend tests pass; frontend build chưa chạy vì phạm vi hiện tại chỉ backend.
-- [x] `git diff --check` pass; không stage/commit trong lượt này.
+- [x] Full backend suite pass (242 tests); frontend lint và production build pass (2026-12-05).
+- [x] `git diff --check` pass.
 
 ## Reader AI
 - [x] Gợi ý chỉ trả về comic ID thuộc catalog PUBLISHED; loại ID không hợp lệ, trùng và giới hạn tối đa 3 kết quả (unit test).
@@ -160,6 +162,12 @@ Chỉ đánh dấu `[x]` sau khi chạy test. Chức năng chưa triển khai gh
 Postman RBAC smoke collection: `backend/postman/ComicHub-RBAC.postman_collection.json`; environment `backend/postman/ComicHub-Local.postman_environment.json` chỉ chứa URL và token placeholder rỗng. Không commit token thật.
 
 **Bằng chứng kiểm thử backend (SQL Server local):**
+- UI reader local: chương public có 26 trang; cuộn tới cuối cập nhật bộ đếm 26/26; 26/26 ảnh tải thành công, 0 ảnh lỗi; nút “Lên đầu trang” đưa về trang 1. Đường dẫn chapter không hợp lệ hiện thông báo thân thiện. Form đăng ký xác nhận mật khẩu không khớp hiện lỗi và không gửi đăng ký.
+- Khi mở trực tiếp `/read/10035?page=10`, reader bắt đầu ở trang 1; chưa thể xác nhận luồng resume thực tế vì không đăng nhập để đi qua lịch sử đọc.
+- UI smoke test trên dữ liệu SQL Server local: homepage và trang truyện tải được; tìm theo thể loại Hài hước (`categoryId=4`) chọn đúng thể loại và trả 3 truyện; trang gói Reader/Creator hiển thị giá; login sai trả `401` và thông báo thân thiện. Không dùng tài khoản thật, không gửi checkout.
+- `mvn test` (chạy từ `backend`, 2026-12-05) — PASS, 242 tests trên 40 suites, 0 failures, 0 errors, 0 skipped. Spring Boot/JPA context và integration tests kết nối SQL Server local `comichub`, `ddl-auto=validate` khởi động thành công.
+- `npm run lint` (chạy từ `frontend`, 2026-12-05) — PASS.
+- `npm run build` (chạy từ `frontend`, 2026-12-05) — PASS, TypeScript build và Vite production build. Vite có cảnh báo bundle JS trên 500 kB; không làm build thất bại.
 - `.\mvnw.cmd test` (chạy từ `backend`) — PASS, 155 tests trên 27 test suites, 0 failures, 0 errors, 0 skipped. Bao gồm unit tests xác minh S3 request/key/presigned URL, validate image, rollback cleanup, revision snapshot ownership, redirect và authorization. Chưa thực hiện upload trực tiếp lên AWS bucket.
 - `.\mvnw.cmd "-Dtest=SecurityAuthorizationIntegrationTest,UserServiceTest,ChapterServiceTest,ChapterPageServiceTest,ChapterRevisionServiceTest,FileStorageServiceTest" test` — PASS, 57 tests: xác minh profile/registration trên SQL Server, ownership, validation, upload batch rollback và DB flush rollback, cùng quy tắc xóa file sau commit.
 - `.\mvnw.cmd "-Dtest=FollowRatingNotificationIntegrationTest,RatingServiceTest,ChapterServiceTest,UserServiceTest" test` (chạy từ `backend`) — PASS, 25 tests: follow Comic/creator, notification publish/dedupe/read, rating boundary 300 ký tự, chapter publish và xóa creator.
