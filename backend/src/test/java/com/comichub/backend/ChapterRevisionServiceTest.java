@@ -15,8 +15,8 @@ import com.comichub.repository.ChapterRevisionRepository;
 import com.comichub.repository.ModerationLogRepository;
 import com.comichub.repository.UserRepository;
 import com.comichub.service.ChapterRevisionService;
+import com.comichub.service.ChapterImageStorageService;
 import com.comichub.service.FileStorageService;
-import com.comichub.service.S3StorageService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,7 +68,7 @@ class ChapterRevisionServiceTest {
     @Mock
     private FileStorageService fileStorageService;
     @Mock
-    private S3StorageService s3StorageService;
+    private ChapterImageStorageService chapterImageStorageService;
 
     @InjectMocks
     private ChapterRevisionService chapterRevisionService;
@@ -215,13 +215,13 @@ class ChapterRevisionServiceTest {
                 userRepository,
                 moderationLogRepository,
                 new FileStorageService(DataSize.ofMegabytes(10)),
-                s3StorageService);
+                chapterImageStorageService);
         ChapterRevision revision = revision(31L, "DRAFT", author);
         when(revisionRepository.findWithDetailsById(31L)).thenReturn(Optional.of(revision));
         when(userRepository.findByUsername("author")).thenReturn(Optional.of(author));
         when(revisionPageRepository.findByRevision_IdOrderByPageNumberAsc(31L))
                 .thenReturn(List.of());
-        when(s3StorageService.createChapterPageKey(12L, 21L, ".png"))
+        when(chapterImageStorageService.createPageKey(12L, 21L, ".png"))
                 .thenReturn("chapters/12/21/first.png", "chapters/12/21/second.png");
         doThrow(new DataIntegrityViolationException("test persistence failure"))
                 .when(revisionPageRepository).saveAllAndFlush(anyList());
@@ -236,8 +236,8 @@ class ChapterRevisionServiceTest {
                 : TransactionSynchronizationManager.getSynchronizations()) {
             synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
         }
-        verify(s3StorageService).delete("chapters/12/21/first.png");
-        verify(s3StorageService).delete("chapters/12/21/second.png");
+        verify(chapterImageStorageService).delete("chapters/12/21/first.png");
+        verify(chapterImageStorageService).delete("chapters/12/21/second.png");
     }
 
     @Test
@@ -258,7 +258,7 @@ class ChapterRevisionServiceTest {
         chapterRevisionService.deleteDraftPage(41L);
         completeTransaction(TransactionSynchronization.STATUS_COMMITTED);
 
-        verify(s3StorageService, never()).delete(any());
+        verify(chapterImageStorageService, never()).delete(any());
     }
 
     @Test
@@ -279,11 +279,11 @@ class ChapterRevisionServiceTest {
 
         chapterRevisionService.deleteDraft(31L);
 
-        verify(s3StorageService, never()).delete(any());
+        verify(chapterImageStorageService, never()).delete(any());
         completeTransaction(TransactionSynchronization.STATUS_COMMITTED);
 
-        verify(s3StorageService).delete("chapters/12/21/revision-only.png");
-        verify(s3StorageService, never()).delete("chapters/12/21/shared.png");
+        verify(chapterImageStorageService).delete("chapters/12/21/revision-only.png");
+        verify(chapterImageStorageService, never()).delete("chapters/12/21/shared.png");
     }
 
     private void setOwnerStubs() {

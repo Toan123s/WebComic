@@ -45,7 +45,7 @@ public class ChapterService {
     private final ComicRepository comicRepository;
     private final UserRepository userRepository;
     private final ModerationLogRepository moderationLogRepository;
-    private final S3StorageService s3StorageService;
+    private final ChapterImageStorageService chapterImageStorageService;
     private final NotificationService notificationService;
 
     public ChapterService(
@@ -54,14 +54,14 @@ public class ChapterService {
             ComicRepository comicRepository,
             UserRepository userRepository,
             ModerationLogRepository moderationLogRepository,
-            S3StorageService s3StorageService,
+            ChapterImageStorageService chapterImageStorageService,
             NotificationService notificationService) {
         this.chapterRepository = chapterRepository;
         this.chapterPageRepository = chapterPageRepository;
         this.comicRepository = comicRepository;
         this.userRepository = userRepository;
         this.moderationLogRepository = moderationLogRepository;
-        this.s3StorageService = s3StorageService;
+        this.chapterImageStorageService = chapterImageStorageService;
         this.notificationService = notificationService;
     }
 
@@ -169,6 +169,15 @@ public class ChapterService {
     public List<ChapterResponse> getPendingChapters() {
         requireModeratorOrAdmin();
         return chapterRepository.findByStatusAndIsDeletedFalseOrderByCreatedAtAsc(PENDING)
+                .stream()
+                .filter(chapter -> isPublicComic(chapter.getComic()))
+                .map(this::toResponse)
+                .toList();
+    }
+
+    public List<ChapterResponse> getApprovedChapters() {
+        requireRole("ADMIN");
+        return chapterRepository.findByStatusAndIsDeletedFalseOrderByCreatedAtAsc(APPROVED)
                 .stream()
                 .filter(chapter -> isPublicComic(chapter.getComic()))
                 .map(this::toResponse)
@@ -384,7 +393,7 @@ public class ChapterService {
 
     private void deleteFileAndLogFailure(String objectKey) {
         try {
-            s3StorageService.delete(objectKey);
+            chapterImageStorageService.delete(objectKey);
         } catch (RuntimeException exception) {
             LOGGER.error(
                     "Xóa S3 object thất bại sau transaction; dùng Object Key này để retry thủ công: {}",

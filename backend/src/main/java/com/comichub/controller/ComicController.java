@@ -16,6 +16,7 @@ import com.comichub.dto.comic.ComicResponse;
 import com.comichub.dto.comic.ComicRevisionResponse;
 import com.comichub.dto.comic.ComicSummaryResponse;
 import com.comichub.dto.comic.ComicUpdateRequest;
+import com.comichub.service.ChapterImageDelivery;
 import com.comichub.service.ComicService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
@@ -35,7 +36,6 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.net.URI;
 import java.util.List;
 
 @RestController
@@ -77,14 +77,21 @@ public class ComicController {
     }
 
     @GetMapping("/{id}/cover/{fileName}")
-    public ResponseEntity<Void> getCoverImage(
+    public ResponseEntity<?> getCoverImage(
             @PathVariable Long id, @PathVariable String fileName) {
-        URI imageUrl = URI.create(comicService.getCoverImageUrl(id, fileName));
-        return ResponseEntity.status(HttpStatus.FOUND)
-                .header(HttpHeaders.LOCATION, imageUrl.toString())
+        ChapterImageDelivery delivery = comicService.getCoverImageDelivery(id, fileName);
+        if (delivery.isRedirect()) {
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .location(delivery.redirectUri())
+                    .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                    .header("Referrer-Policy", "no-referrer")
+                    .build();
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(delivery.contentType()))
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .header("Referrer-Policy", "no-referrer")
-                .build();
+                .body(delivery.content());
     }
 
     @GetMapping("/{id}/recommendations")
@@ -102,7 +109,7 @@ public class ComicController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<ComicResponse> createComic(
             @Valid @RequestBody ComicCreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -110,7 +117,7 @@ public class ComicController {
     }
 
     @PatchMapping("/{id}")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<ComicEditResponse> updateComic(
             @PathVariable Long id,
             @Valid @RequestBody ComicUpdateRequest request) {
@@ -118,7 +125,7 @@ public class ComicController {
     }
 
     @PostMapping(value = "/{id}/cover", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<ComicEditResponse> uploadCover(
             @PathVariable Long id,
             @RequestParam("file") MultipartFile file,
@@ -128,7 +135,7 @@ public class ComicController {
     }
 
     @PostMapping("/{id}/submit")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<ComicResponse> submitForReview(@PathVariable Long id) {
         return ResponseEntity.ok(comicService.submitForReview(id));
     }
@@ -140,7 +147,7 @@ public class ComicController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('AUTHOR') or hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name))")
     public ResponseEntity<Void> deleteComic(@PathVariable Long id) {
         comicService.deleteComic(id);
         return ResponseEntity.noContent().build();

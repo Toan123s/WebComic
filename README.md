@@ -10,7 +10,7 @@ ComicHub là website đọc và quản lý truyện tranh, xây dựng với:
 - ORM: JPA / Hibernate
 - API: REST API
 - Authentication / Authorization: RBAC
-- AI: tích hợp ở giai đoạn sau
+- **AI (trọng tâm):** Spring AI + Google GenAI (Gemini) cho gợi ý truyện, kiểm duyệt bình luận và sàng lọc tên/mô tả truyện
 
 Mục tiêu chính là vừa xây dựng một web app hoàn chỉnh, vừa luyện quy trình phát triển phần mềm:
 

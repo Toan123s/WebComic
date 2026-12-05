@@ -39,6 +39,18 @@ public record UserCreateRequest(
         String avatarUrl,
 
         @Size(max = 500, message = "Bio tối đa 500 ký tự")
-        String bio
+        String bio,
 
-) {}
+        Boolean creatorSignup
+
+) {
+    public UserCreateRequest(
+            String username,
+            String email,
+            String password,
+            String displayName,
+            String avatarUrl,
+            String bio) {
+        this(username, email, password, displayName, avatarUrl, bio, false);
+    }
+}

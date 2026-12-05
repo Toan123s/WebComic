@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AdminEmpty, AdminError, AdminLoading, AdminNotice, AdminPage, AdminStatus } from '../../components/admin/AdminPrimitives'
 import { formatAdminDate, getAdminActionError } from '../../components/admin/adminUtils'
+import { useAuth } from '../../hooks/useAuth'
 import { adminApi } from '../../services/api/adminApi'
 import type {
   AdminChapter,
@@ -10,7 +11,7 @@ import type {
 import type { Comic } from '../../types/comic'
 import './admin.css'
 
-type Queue = 'comics' | 'comic-revisions' | 'chapters' | 'chapter-revisions'
+type Queue = 'comics' | 'approved-comics' | 'comic-revisions' | 'chapters' | 'approved-chapters' | 'chapter-revisions'
 
 interface ModerationItem {
   id: number
@@ -24,8 +25,10 @@ interface ModerationItem {
 
 const queueLabels: Record<Queue, string> = {
   comics: 'Truyện mới',
+  'approved-comics': 'Đã duyệt, chờ xuất bản',
   'comic-revisions': 'Bản sửa truyện',
   chapters: 'Chương mới',
+  'approved-chapters': 'Chương đã duyệt, chờ xuất bản',
   'chapter-revisions': 'Bản sửa chương',
 }
 
@@ -78,6 +81,14 @@ function mapChapterRevision(item: AdminChapterRevision): ModerationItem {
 }
 
 export function ComicManagementPage() {
+  const { session } = useAuth()
+  const isAdmin = session?.roles.some(
+    (role) => role.trim().toUpperCase().replace(/^ROLE_/, '') === 'ADMIN',
+  ) ?? false
+  const visibleQueues = (Object.keys(queueLabels) as Queue[])
+    .filter((key) => (
+      key !== 'approved-comics' && key !== 'approved-chapters'
+    ) || isAdmin)
   const [queue, setQueue] = useState<Queue>('comics')
   const [items, setItems] = useState<ModerationItem[]>([])
   const [notes, setNotes] = useState<Record<number, string>>({})
@@ -97,8 +108,10 @@ export function ComicManagementPage() {
         }
         switch (queue) {
           case 'comics': return adminApi.getPendingComics().then((data) => data.map(mapComic))
+          case 'approved-comics': return adminApi.getApprovedComics().then((data) => data.map(mapComic))
           case 'comic-revisions': return adminApi.getPendingComicRevisions().then((data) => data.map(mapComicRevision))
           case 'chapters': return adminApi.getPendingChapters().then((data) => data.map(mapChapter))
+          case 'approved-chapters': return adminApi.getApprovedChapters().then((data) => data.map(mapChapter))
           case 'chapter-revisions': return adminApi.getPendingChapterRevisions().then((data) => data.map(mapChapterRevision))
         }
       })
@@ -115,6 +128,7 @@ export function ComicManagementPage() {
   }, [queue, attempt])
 
   const decide = async (item: ModerationItem, decision: 'approve' | 'reject') => {
+    if (queue === 'approved-comics' || queue === 'approved-chapters') return
     const note = notes[item.id]?.trim() ?? ''
     if (decision === 'reject' && !note) {
       setActionError('Cần ghi lý do khi từ chối nội dung.')
@@ -151,6 +165,34 @@ export function ComicManagementPage() {
     }
   }
 
+  const publishApprovedComic = async (item: ModerationItem) => {
+    if (!isAdmin) return
+    setActionError('')
+    setBusyId(item.id)
+    try {
+      await adminApi.publishComic(item.id)
+      setItems((current) => current.filter((entry) => entry.id !== item.id))
+    } catch (requestError) {
+      setActionError(getAdminActionError(requestError, 'Chỉ ADMIN mới có quyền xuất bản truyện.'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const publishApprovedChapter = async (item: ModerationItem) => {
+    if (!isAdmin) return
+    setActionError('')
+    setBusyId(item.id)
+    try {
+      await adminApi.publishChapter(item.id)
+      setItems((current) => current.filter((entry) => entry.id !== item.id))
+    } catch (requestError) {
+      setActionError(getAdminActionError(requestError, 'Chỉ ADMIN mới có quyền xuất bản chương.'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   return (
     <AdminPage
       title="Kiểm duyệt nội dung"
@@ -160,7 +202,7 @@ export function ComicManagementPage() {
       }
     >
       <nav aria-label="Hàng đợi kiểm duyệt" className="admin-tabs">
-        {(Object.keys(queueLabels) as Queue[]).map((key) => (
+        {visibleQueues.map((key) => (
           <button
             aria-pressed={queue === key}
             className="admin-tab"
@@ -177,6 +219,12 @@ export function ComicManagementPage() {
       {!loading && loadError === null && (
         <>
           {actionError && <AdminNotice tone="error">{actionError}</AdminNotice>}
+          {(queue === 'comics' || queue === 'approved-comics') && (
+            <AdminNotice tone="info">
+              AI chỉ kiểm tra tên và mô tả truyện, không phân tích ảnh bìa hay trang chương.
+              Truyện được AI duyệt vẫn cần ADMIN xuất bản.
+            </AdminNotice>
+          )}
           {items.length === 0
             ? <AdminEmpty title="Hàng đợi đang trống" description={`Hiện không có mục nào cần xử lý trong nhóm “${queueLabels[queue]}”.`} />
             : <div className="admin-card-list">
@@ -191,21 +239,44 @@ export function ComicManagementPage() {
                   </div>
                   {item.description && <p>{item.description}</p>}
                   {item.rejectReason && <p className="admin-muted">Ghi chú trước đó: {item.rejectReason}</p>}
-                  <label className="admin-field">
-                    Lý do từ chối (bắt buộc)
-                    <input
-                      className="admin-note-input"
-                      maxLength={500}
-                      onChange={(event) => setNotes((current) => ({ ...current, [item.id]: event.target.value }))}
-                      value={notes[item.id] ?? ''}
-                    />
-                  </label>
-                  <div className="admin-actions" style={{ marginTop: 14 }}>
-                    <button className="admin-button is-success" disabled={busyId !== null} onClick={() => void decide(item, 'approve')} type="button">
-                      {busyId === item.id ? 'Đang gửi…' : 'Duyệt'}
-                    </button>
-                    <button className="admin-button is-danger" disabled={busyId !== null || !notes[item.id]?.trim()} onClick={() => void decide(item, 'reject')} type="button">Từ chối</button>
-                  </div>
+                  {queue === 'approved-comics' || queue === 'approved-chapters' ? (
+                    <div className="admin-actions" style={{ marginTop: 14 }}>
+                      <button
+                        className="admin-button is-success"
+                        disabled={busyId !== null}
+                        onClick={() => void (
+                          queue === 'approved-comics'
+                            ? publishApprovedComic(item)
+                            : publishApprovedChapter(item)
+                        )}
+                        type="button"
+                      >
+                        {busyId === item.id
+                          ? 'Đang xuất bản…'
+                          : queue === 'approved-comics'
+                            ? 'Xuất bản công khai'
+                            : 'Xuất bản chương'}
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <label className="admin-field">
+                        Lý do từ chối (bắt buộc)
+                        <input
+                          className="admin-note-input"
+                          maxLength={500}
+                          onChange={(event) => setNotes((current) => ({ ...current, [item.id]: event.target.value }))}
+                          value={notes[item.id] ?? ''}
+                        />
+                      </label>
+                      <div className="admin-actions" style={{ marginTop: 14 }}>
+                        <button className="admin-button is-success" disabled={busyId !== null} onClick={() => void decide(item, 'approve')} type="button">
+                          {busyId === item.id ? 'Đang gửi…' : 'Duyệt'}
+                        </button>
+                        <button className="admin-button is-danger" disabled={busyId !== null || !notes[item.id]?.trim()} onClick={() => void decide(item, 'reject')} type="button">Từ chối</button>
+                      </div>
+                    </>
+                  )}
                 </article>
               ))}
             </div>}

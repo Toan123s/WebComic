@@ -36,22 +36,14 @@ export function SubscriptionNotice() {
   if (error) {
     return <p className="inline-notice" role="alert">Không thể tải trạng thái gói: {error}</p>
   }
-  if (!overview || (overview.creatorStatus !== 'EXPIRED'
-    && overview.readerAiStatus !== 'EXPIRED')) {
+  if (!overview || overview.readerAiStatus !== 'EXPIRED') {
     return null
   }
 
-  const creatorExpired = overview.creatorStatus === 'EXPIRED'
   return (
     <aside className="subscription-notice" role="status">
-      <p>
-        {creatorExpired
-          ? 'Gói Creator đã hết hạn. Truyện đã xuất bản vẫn được giữ và hiển thị; quyền quản lý và AI Creator đang tạm khóa.'
-          : 'Gói ComicHub AI đã hết hạn. Bạn vẫn có thể đọc truyện miễn phí.'}
-      </p>
-      <Link to={`/plans?plan=${creatorExpired ? 'CREATOR' : 'READER_AI'}`}>
-        Gia hạn gói
-      </Link>
+      <p>Gói ComicHub AI đã hết hạn. Bạn vẫn có thể đọc truyện miễn phí.</p>
+      <Link to="/plans">Gia hạn gói Reader AI</Link>
     </aside>
   )
 }

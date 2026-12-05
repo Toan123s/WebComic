@@ -13,6 +13,7 @@ import com.comichub.repository.ChapterRepository;
 import com.comichub.repository.CommentRepository;
 import com.comichub.repository.ComicRepository;
 import com.comichub.repository.UserRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -33,21 +34,26 @@ public class CommentService {
     private static final String REJECTED = "REJECTED";
     private static final String HIDDEN = "HIDDEN";
     private static final String DELETED = "DELETED";
+    private static final double AUTO_APPROVE_CONFIDENCE = 0.85;
+    private static final double AUTO_REJECT_CONFIDENCE = 0.90;
 
     private final CommentRepository commentRepository;
     private final ComicRepository comicRepository;
     private final ChapterRepository chapterRepository;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public CommentService(
             CommentRepository commentRepository,
             ComicRepository comicRepository,
             ChapterRepository chapterRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            ApplicationEventPublisher eventPublisher) {
         this.commentRepository = commentRepository;
         this.comicRepository = comicRepository;
         this.chapterRepository = chapterRepository;
         this.userRepository = userRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<CommentResponse> getComments(Long comicId, Long chapterId) {
@@ -101,10 +107,9 @@ public class CommentService {
         comment.setChapter(chapter);
         comment.setParent(parent);
         comment.setContent(request.content().trim());
-        comment.setStatus(PENDING);
         comment.setCreatedAt(now);
         comment.setUpdatedAt(now);
-        return toResponse(commentRepository.save(comment), user.getId(), false);
+        return toResponse(saveAndQueueModeration(comment), user.getId(), false);
     }
 
     @Transactional
@@ -118,11 +123,39 @@ public class CommentService {
         }
 
         comment.setContent(request.content().trim());
-        comment.setStatus(PENDING);
         comment.setHiddenBy(null);
         comment.setHiddenReason(null);
         comment.setUpdatedAt(LocalDateTime.now());
-        return toResponse(commentRepository.save(comment), user.getId(), false);
+        return toResponse(saveAndQueueModeration(comment), user.getId(), false);
+    }
+
+    @Transactional
+    public void applyAiAssessment(
+            Long commentId,
+            String assessedContent,
+            CommentModerationService.Assessment assessment) {
+        Comment comment = findComment(commentId);
+        if (!PENDING.equals(comment.getStatus())
+                || !Objects.equals(comment.getContent(), assessedContent)) {
+            return;
+        }
+
+        if (assessment.action() == CommentModerationService.Action.APPROVE
+                && assessment.confidence() >= AUTO_APPROVE_CONFIDENCE) {
+            comment.setStatus(VISIBLE);
+            comment.setHiddenBy(null);
+            comment.setHiddenReason(null);
+        } else if (assessment.action() == CommentModerationService.Action.REJECT
+                && assessment.confidence() >= AUTO_REJECT_CONFIDENCE) {
+            comment.setStatus(REJECTED);
+            comment.setHiddenBy(null);
+            comment.setHiddenReason(rejectionReason(assessment.category()));
+        } else {
+            return;
+        }
+
+        comment.setUpdatedAt(LocalDateTime.now());
+        commentRepository.save(comment);
     }
 
     @Transactional
@@ -250,6 +283,28 @@ public class CommentService {
             throw new IllegalArgumentException("Lý do kiểm duyệt tối đa 300 ký tự");
         }
         return normalized;
+    }
+
+    private String rejectionReason(String category) {
+        String reason = switch (category) {
+            case "SPAM" -> "AI tự động từ chối: spam hoặc quảng cáo không phù hợp.";
+            case "HARASSMENT" -> "AI tự động từ chối: quấy rối hoặc công kích cá nhân.";
+            case "HATE" -> "AI tự động từ chối: ngôn từ thù ghét hoặc phân biệt đối xử.";
+            case "SEXUAL" -> "AI tự động từ chối: nội dung tình dục không phù hợp.";
+            case "THREAT" -> "AI tự động từ chối: đe dọa hoặc cổ súy bạo lực.";
+            case "PERSONAL_DATA" ->
+                    "AI tự động từ chối: chia sẻ thông tin cá nhân nhạy cảm.";
+            default -> "AI tự động từ chối: nội dung vi phạm quy tắc cộng đồng.";
+        };
+        return reason.length() <= 300 ? reason : reason.substring(0, 300);
+    }
+
+    private Comment saveAndQueueModeration(Comment comment) {
+        comment.setStatus(PENDING);
+        Comment saved = commentRepository.save(comment);
+        eventPublisher.publishEvent(
+                new CommentModerationRequestedEvent(saved.getId(), saved.getContent()));
+        return saved;
     }
 
     private void requireOwner(Comment comment, User user) {

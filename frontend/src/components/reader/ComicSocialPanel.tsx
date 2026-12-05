@@ -31,6 +31,7 @@ export function ComicSocialPanel({
   const [comments, setComments] = useState<Comment[]>([])
   const [commentsLoading, setCommentsLoading] = useState(true)
   const [commentsError, setCommentsError] = useState('')
+  const [commentPollingError, setCommentPollingError] = useState('')
   const [commentText, setCommentText] = useState('')
   const [commentBusy, setCommentBusy] = useState(false)
   const [commentNotice, setCommentNotice] = useState('')
@@ -64,6 +65,35 @@ export function ComicSocialPanel({
   useEffect(() => {
     void Promise.resolve().then(() => loadComments())
   }, [loadComments])
+
+  const hasOwnPendingComment = comments.some(
+    (comment) => comment.userId === session?.userId && comment.status === 'PENDING',
+  )
+
+  useEffect(() => {
+    if (!isAuthenticated || !session?.userId || !hasOwnPendingComment) return
+
+    let active = true
+    const refreshPendingComments = async () => {
+      try {
+        const latestComments = await commentApi.list(comicId, chapterId)
+        if (active) {
+          setComments(latestComments)
+          setCommentPollingError('')
+        }
+      } catch (requestError) {
+        if (active) setCommentPollingError(getApiErrorMessage(requestError))
+      }
+    }
+
+    const intervalId = window.setInterval(() => {
+      void refreshPendingComments()
+    }, 5000)
+    return () => {
+      active = false
+      window.clearInterval(intervalId)
+    }
+  }, [chapterId, comicId, hasOwnPendingComment, isAuthenticated, session?.userId])
 
   useEffect(() => {
     let active = true
@@ -130,7 +160,11 @@ export function ComicSocialPanel({
         ? current
         : [...current, created])
       setCommentText('')
-      setCommentNotice('Bình luận đã gửi và đang chờ kiểm duyệt.')
+      setCommentNotice(created.status === 'VISIBLE'
+        ? 'Bình luận đã được kiểm duyệt và hiển thị.'
+        : created.status === 'REJECTED'
+          ? 'Bình luận bị từ chối tự động. Xem lý do bên dưới.'
+          : 'Đã gửi bình luận. AI đang kiểm duyệt; trường hợp chưa rõ sẽ chuyển moderator xem xét.')
     } catch (requestError) {
       setCommentsError(getApiErrorMessage(requestError))
     } finally {
@@ -238,7 +272,8 @@ export function ComicSocialPanel({
                 <div className="social-comment-heading">
                   <strong>{comment.username}</strong>
                   <time dateTime={comment.createdAt}>{formatDate(comment.createdAt)}</time>
-                  {comment.status === 'PENDING' && <span className="social-pending">Chờ duyệt</span>}
+                  {comment.status === 'PENDING' && <span className="social-pending">Chờ xem xét</span>}
+                  {comment.status === 'REJECTED' && <span className="social-pending">Bị từ chối</span>}
                 </div>
                 <p>{comment.content}</p>
                 {comment.status === 'REJECTED' && comment.moderationReason && (
@@ -247,6 +282,11 @@ export function ComicSocialPanel({
               </article>
             ))}
           </div>
+        )}
+        {commentPollingError && (
+          <p className="social-error" role="alert">
+            Không thể cập nhật trạng thái kiểm duyệt: {commentPollingError}
+          </p>
         )}
         {commentNotice && <p className="social-success" role="status">{commentNotice}</p>}
         <form className="social-form" onSubmit={(event) => void submitComment(event)}>
@@ -259,7 +299,7 @@ export function ComicSocialPanel({
             value={commentText}
           />
           <div className="social-form-footer">
-            <small>{commentText.length}/1000 · Bình luận mới sẽ chờ kiểm duyệt.</small>
+            <small>{commentText.length}/1000 · Bình luận sẽ được AI kiểm duyệt; trường hợp chưa rõ sẽ chờ moderator.</small>
             {isAuthenticated ? (
               <button className="button button-primary" disabled={commentBusy || !commentText.trim()} type="submit">
                 {commentBusy ? 'Đang gửi...' : 'Gửi bình luận'}

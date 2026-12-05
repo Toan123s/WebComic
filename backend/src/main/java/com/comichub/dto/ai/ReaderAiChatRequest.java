@@ -9,6 +9,10 @@ import java.util.List;
 
 public record ReaderAiChatRequest(
         @NotBlank @Size(max = 500) String message,
-        @NotNull @Size(max = 8) List<@NotNull @Valid ReaderAiMessage> history
+        @NotNull @Size(max = 8) List<@NotNull @Valid ReaderAiMessage> history,
+        Long conversationId
 ) {
+    public ReaderAiChatRequest(String message, List<ReaderAiMessage> history) {
+        this(message, history, null);
+    }
 }

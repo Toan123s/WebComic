@@ -6,8 +6,8 @@ import com.comichub.entity.Comic;
 import com.comichub.repository.ChapterPageRepository;
 import com.comichub.service.ChapterPageService;
 import com.comichub.service.ChapterService;
+import com.comichub.service.ChapterImageStorageService;
 import com.comichub.service.FileStorageService;
-import com.comichub.service.S3StorageService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,7 +45,7 @@ class ChapterPageServiceTest {
     @Mock
     private ChapterPageRepository chapterPageRepository;
     @Mock
-    private S3StorageService s3StorageService;
+    private ChapterImageStorageService chapterImageStorageService;
 
     private ChapterPageService chapterPageService;
 
@@ -55,7 +55,7 @@ class ChapterPageServiceTest {
                 chapterService,
                 chapterPageRepository,
                 new FileStorageService(DataSize.ofMegabytes(10)),
-                s3StorageService);
+                chapterImageStorageService);
     }
 
     @AfterEach
@@ -73,7 +73,7 @@ class ChapterPageServiceTest {
         when(chapterService.getEditableChapter(21L)).thenReturn(chapter);
         when(chapterPageRepository.findByChapter_IdOrderByPageNumberAsc(21L))
                 .thenReturn(List.of(first, second));
-        when(s3StorageService.createChapterPageKey(12L, 21L, ".png"))
+        when(chapterImageStorageService.createPageKey(12L, 21L, ".png"))
                 .thenReturn("chapters/12/21/new-1.png", "chapters/12/21/new-2.png");
         when(chapterPageRepository.saveAllAndFlush(anyList()))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -85,7 +85,7 @@ class ChapterPageServiceTest {
 
         assertEquals(List.of(3, 4), result.stream().map(item -> item.pageNumber()).toList());
         assertEquals(4, chapter.getPageCount());
-        verify(s3StorageService).upload(
+        verify(chapterImageStorageService).upload(
                 org.mockito.ArgumentMatchers.eq("chapters/12/21/new-1.png"),
                 argThat(image -> "image/png".equals(image.contentType())
                         && image.width() == 1
@@ -99,7 +99,7 @@ class ChapterPageServiceTest {
         when(chapterService.getEditableChapter(21L)).thenReturn(chapter);
         when(chapterPageRepository.findByChapter_IdOrderByPageNumberAsc(21L))
                 .thenReturn(List.of());
-        when(s3StorageService.createChapterPageKey(12L, 21L, ".png"))
+        when(chapterImageStorageService.createPageKey(12L, 21L, ".png"))
                 .thenReturn("chapters/12/21/first.png");
         TransactionSynchronizationManager.initSynchronization();
 
@@ -108,7 +108,7 @@ class ChapterPageServiceTest {
                 List.of(image("valid.png", createPng()), image("invalid.png", "not an image".getBytes()))));
 
         completeTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
-        verify(s3StorageService).delete("chapters/12/21/first.png");
+        verify(chapterImageStorageService).delete("chapters/12/21/first.png");
         verify(chapterPageRepository, never()).saveAllAndFlush(anyList());
     }
 
@@ -118,7 +118,7 @@ class ChapterPageServiceTest {
         when(chapterService.getEditableChapter(21L)).thenReturn(chapter);
         when(chapterPageRepository.findByChapter_IdOrderByPageNumberAsc(21L))
                 .thenReturn(List.of());
-        when(s3StorageService.createChapterPageKey(12L, 21L, ".png"))
+        when(chapterImageStorageService.createPageKey(12L, 21L, ".png"))
                 .thenReturn("chapters/12/21/first.png", "chapters/12/21/second.png");
         doThrow(new DataIntegrityViolationException("test persistence failure"))
                 .when(chapterPageRepository).saveAllAndFlush(anyList());
@@ -130,8 +130,8 @@ class ChapterPageServiceTest {
                         image("second.png", createPng()))));
 
         completeTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
-        verify(s3StorageService).delete("chapters/12/21/first.png");
-        verify(s3StorageService).delete("chapters/12/21/second.png");
+        verify(chapterImageStorageService).delete("chapters/12/21/first.png");
+        verify(chapterImageStorageService).delete("chapters/12/21/second.png");
     }
 
     @Test
@@ -140,10 +140,10 @@ class ChapterPageServiceTest {
         when(chapterService.getEditableChapter(21L)).thenReturn(chapter);
         when(chapterPageRepository.findByChapter_IdOrderByPageNumberAsc(21L))
                 .thenReturn(List.of());
-        when(s3StorageService.createChapterPageKey(12L, 21L, ".png"))
+        when(chapterImageStorageService.createPageKey(12L, 21L, ".png"))
                 .thenReturn("chapters/12/21/uncertain.png");
         doThrow(new IllegalStateException("network timeout"))
-                .when(s3StorageService).upload(any(), any());
+                .when(chapterImageStorageService).upload(any(), any());
         TransactionSynchronizationManager.initSynchronization();
 
         assertThrows(IllegalStateException.class,
@@ -151,7 +151,7 @@ class ChapterPageServiceTest {
                         21L, List.of(image("page.png", createPng()))));
 
         completeTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
-        verify(s3StorageService).delete("chapters/12/21/uncertain.png");
+        verify(chapterImageStorageService).delete("chapters/12/21/uncertain.png");
     }
 
     @Test
@@ -170,7 +170,7 @@ class ChapterPageServiceTest {
         assertThrows(AccessDeniedException.class,
                 () -> chapterPageService.uploadPages(
                         21L, List.of(image("page.png", createPng()))));
-        verify(s3StorageService, never()).upload(any(), any());
+        verify(chapterImageStorageService, never()).upload(any(), any());
     }
 
     @Test
@@ -187,9 +187,9 @@ class ChapterPageServiceTest {
 
         chapterPageService.deletePage(41L);
 
-        verify(s3StorageService, never()).delete(any());
+        verify(chapterImageStorageService, never()).delete(any());
         completeTransaction(TransactionSynchronization.STATUS_COMMITTED);
-        verify(s3StorageService).delete("chapters/12/21/page.png");
+        verify(chapterImageStorageService).delete("chapters/12/21/page.png");
     }
 
     @Test

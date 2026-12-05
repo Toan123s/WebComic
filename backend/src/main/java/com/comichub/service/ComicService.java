@@ -58,7 +58,8 @@ public class ComicService {
     private final ComicMapper comicMapper;
     private final ComicRevisionMapper comicRevisionMapper;
     private final FileStorageService fileStorageService;
-    private final S3StorageService s3StorageService;
+    private final ChapterImageStorageService chapterImageStorageService;
+    private final ComicModerationService comicModerationService;
 
     public ComicService(
             ComicRepository comicRepository,
@@ -68,7 +69,8 @@ public class ComicService {
             ComicMapper comicMapper,
             ComicRevisionMapper comicRevisionMapper,
             FileStorageService fileStorageService,
-            S3StorageService s3StorageService) {
+            ChapterImageStorageService chapterImageStorageService,
+            ComicModerationService comicModerationService) {
         this.comicRepository = comicRepository;
         this.comicRevisionRepository = comicRevisionRepository;
         this.moderationLogRepository = moderationLogRepository;
@@ -76,7 +78,8 @@ public class ComicService {
         this.comicMapper = comicMapper;
         this.comicRevisionMapper = comicRevisionMapper;
         this.fileStorageService = fileStorageService;
-        this.s3StorageService = s3StorageService;
+        this.chapterImageStorageService = chapterImageStorageService;
+        this.comicModerationService = comicModerationService;
     }
 
     public List<ComicSummaryResponse> getPublicComics() {
@@ -241,13 +244,13 @@ public class ComicService {
         }
 
         FileStorageService.ValidatedImage image = fileStorageService.validate(file);
-        String objectKey = s3StorageService.createComicCoverKey(id, image.extension());
+        String objectKey = chapterImageStorageService.createCoverKey(id, image.extension());
         String fileName = objectKey.substring(objectKey.lastIndexOf('/') + 1);
         String coverUrl = "/api/comics/" + id + "/cover/" + fileName;
         List<String> uploadedKeys = new ArrayList<>();
         deleteUploadsOnRollback(uploadedKeys);
         uploadedKeys.add(objectKey);
-        s3StorageService.upload(objectKey, image);
+        chapterImageStorageService.upload(objectKey, image);
 
         if (published) {
             ComicUpdateRequest revisionRequest = new ComicUpdateRequest(
@@ -273,11 +276,11 @@ public class ComicService {
         return new ComicEditResponse(comicMapper.toResponse(savedComic), null);
     }
 
-    public String getCoverImageUrl(Long id, String fileName) {
+    public ChapterImageDelivery getCoverImageDelivery(Long id, String fileName) {
         validateId(id);
         String objectKey;
         try {
-            objectKey = s3StorageService.comicCoverObjectKey(id, fileName);
+            objectKey = chapterImageStorageService.coverObjectKey(id, fileName);
         } catch (IllegalArgumentException exception) {
             throw new ResourceNotFoundException("Không tìm thấy ảnh bìa");
         }
@@ -292,7 +295,7 @@ public class ComicService {
         if (!attachedToComic) {
             throw new ResourceNotFoundException("Không tìm thấy ảnh bìa");
         }
-        return s3StorageService.createPresignedGetUrl(objectKey);
+        return chapterImageStorageService.getImage(objectKey);
     }
 
     @Transactional
@@ -337,11 +340,26 @@ public class ComicService {
             throw new DuplicateResourceException("Truyện không ở trạng thái có thể gửi duyệt");
         }
 
+        LocalDateTime now = LocalDateTime.now();
+        ComicModerationService.Assessment assessment =
+                comicModerationService.assess(comic.getTitle(), comic.getDescription());
         comic.setModerationStatus(PENDING);
         comic.setRejectReason(null);
         comic.setReviewer(null);
         comic.setReviewedAt(null);
-        comic.setSubmittedAt(LocalDateTime.now());
+        comic.setSubmittedAt(now);
+        if (assessment.shouldAutoApprove()) {
+            comic.setModerationStatus(APPROVED);
+            comic.setReviewedAt(now);
+        } else if (assessment.shouldAutoReject()) {
+            comic.setModerationStatus(REJECTED);
+            comic.setReviewedAt(now);
+            comic.setRejectReason(comicAiRejectionReason(assessment));
+        } else {
+            LOGGER.info(
+                    "Comic metadata requires human review: comicId={}, category={}, confidence={}",
+                    comic.getId(), assessment.category(), assessment.confidence());
+        }
         return comicMapper.toResponse(comicRepository.save(comic));
     }
 
@@ -349,6 +367,15 @@ public class ComicService {
         requireModeratorOrAdmin();
         return comicRepository
                 .findByModerationStatusAndIsDeletedFalseOrderBySubmittedAtAsc(PENDING)
+                .stream()
+                .map(comicMapper::toResponse)
+                .toList();
+    }
+
+    public List<ComicResponse> getApprovedComics() {
+        requireRole("ADMIN");
+        return comicRepository
+                .findByModerationStatusAndIsDeletedFalseOrderBySubmittedAtAsc(APPROVED)
                 .stream()
                 .map(comicMapper::toResponse)
                 .toList();
@@ -598,7 +625,7 @@ public class ComicService {
         }
         String fileName = coverUrl.substring(prefix.length());
         try {
-            return s3StorageService.comicCoverObjectKey(comicId, fileName);
+            return chapterImageStorageService.coverObjectKey(comicId, fileName);
         } catch (IllegalArgumentException exception) {
             return null;
         }
@@ -606,10 +633,10 @@ public class ComicService {
 
     private void deleteFileAndLogFailure(String objectKey) {
         try {
-            s3StorageService.delete(objectKey);
+            chapterImageStorageService.delete(objectKey);
         } catch (RuntimeException exception) {
             LOGGER.error(
-                    "Xóa S3 cover thất bại; dùng Object Key này để retry thủ công: {}",
+                    "Xóa cover thất bại; dùng Object Key này để retry thủ công: {}",
                     objectKey,
                     exception);
         }
@@ -729,6 +756,14 @@ public class ComicService {
         log.setNote(note);
         log.setCreatedAt(createdAt);
         moderationLogRepository.save(log);
+    }
+
+    private String comicAiRejectionReason(ComicModerationService.Assessment assessment) {
+        String detail = assessment.reason().isBlank()
+                ? assessment.category()
+                : assessment.reason();
+        String reason = "ComicHub AI (" + assessment.category() + "): " + detail;
+        return reason.length() <= 500 ? reason : reason.substring(0, 500);
     }
 
     private String generateUniqueSlug(String title) {

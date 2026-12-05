@@ -22,7 +22,10 @@ HTTP status: anonymous tới API riêng tư `401`; authenticated nhưng thiếu 
 | PATCH | `/api/users/{id}/status` | `ADMIN` | Chỉ nhận `ACTIVE`/`BANNED`; không tự khóa hoặc khóa ADMIN cuối cùng đang hoạt động | `UserServiceTest`, `SecurityAuthorizationIntegrationTest` |
 | DELETE | `/api/users/{id}` | `ADMIN` | Chỉ admin xóa tài khoản | `SecurityAuthorizationIntegrationTest` kiểm tra role list; chưa có delete MVC test |
 | GET/PUT | `/api/users/me` | Authenticated | Luôn thao tác trên tài khoản lấy từ principal; profile DTO không đổi role/status/password | `SecurityAuthorizationIntegrationTest` (SQL Server) |
-| POST | `/api/reader/ai/chat` | Authenticated; cần gói `READER_AI` hoặc `CREATOR` còn hạn | Không lưu hội thoại; context chỉ gồm comic PUBLISHED, model recommendation IDs được đối chiếu catalog; hết quyền trả `402` | `ReaderAiServiceTest`, `SubscriptionAccessServiceTest`; chưa có Gemini live test |
+| GET/POST | `/api/reader/ai/conversations` | Authenticated | Danh sách/tạo hội thoại thuộc tài khoản hiện tại; không yêu cầu gói để xem hoặc xóa dữ liệu đã lưu | `ReaderAiConversationServiceTest` |
+| GET | `/api/reader/ai/conversations/{id}/messages` | Authenticated; chỉ chủ hội thoại | Tin nhắn chỉ đọc được bởi chủ hội thoại; hội thoại người khác trả `404` | `ReaderAiConversationServiceTest` |
+| DELETE | `/api/reader/ai/conversations/{id}` | Authenticated; chỉ chủ hội thoại | Chỉ xóa được hội thoại của principal; hội thoại người khác trả `404` | `ReaderAiConversationServiceTest` |
+| POST | `/api/reader/ai/chat` | Authenticated; cần gói `READER_AI` hoặc `CREATOR` còn hạn | Lưu tin nhắn theo hội thoại; context gần nhất tối đa 8 tin; recommendations được đối chiếu catalog; hết quyền trả `402` | `ReaderAiServiceTest`, `ReaderAiConversationServiceTest`, `SubscriptionAccessServiceTest`; chưa có Gemini live test |
 | GET | `/api/subscriptions/plans` | Public | Giá `0` hoặc thiếu cấu hình làm `purchaseEnabled=false` | Chưa có controller integration test |
 | GET | `/api/subscriptions/me` | Authenticated | Chỉ trả trạng thái gói của principal hiện tại | `SubscriptionAccessServiceTest`; chưa có DB integration test |
 | POST | `/api/payments/vnpay/checkout` | Authenticated | Server chọn giá; client chỉ gửi mã gói | `PaymentServiceTest`; chưa có VNPay sandbox test |
@@ -63,6 +66,7 @@ HTTP status: anonymous tới API riêng tư `401`; authenticated nhưng thiếu 
 | POST | `/api/moderation/comic-revisions/{revisionId}/approve` | `MODERATOR` hoặc `ADMIN` | Chỉ pending; tác giả không tự duyệt revision của mình | Service guard; chưa có MVC test |
 | POST | `/api/moderation/comic-revisions/{revisionId}/reject` | `MODERATOR` hoặc `ADMIN` | Chỉ pending; lý do bắt buộc; tác giả không tự từ chối revision của mình | Service guard; chưa có MVC test |
 | GET | `/api/moderation/chapters/pending` | `MODERATOR` hoặc `ADMIN` | Chỉ chapter pending thuộc comic public | Service guard; chưa có MVC test |
+| GET | `/api/moderation/chapters/approved` | `ADMIN` | Chỉ chapter approved thuộc comic public, đang chờ publish | `ModerationApiIntegrationTest` |
 | POST | `/api/moderation/chapters/{chapterId}/approve` | `MODERATOR` hoặc `ADMIN` | Chỉ pending chuyển `APPROVED`; không tự kiểm duyệt chapter của mình | `ChapterServiceTest` |
 | POST | `/api/moderation/chapters/{chapterId}/reject` | `MODERATOR` hoặc `ADMIN` | Chỉ pending; lý do bắt buộc; không tự kiểm duyệt | Service guard; chưa có MVC test |
 | POST | `/api/chapters/{chapterId}/publish` | `ADMIN` | Chỉ chapter `APPROVED` của comic `PUBLISHED` chuyển `PUBLISHED` | `ChapterServiceTest`, `SecurityAuthorizationIntegrationTest` |
@@ -93,8 +97,8 @@ HTTP status: anonymous tới API riêng tư `401`; authenticated nhưng thiếu 
 | PATCH | `/api/notifications/{notificationId}/read`, `/api/notifications/read-all` | Authenticated `USER` hoặc `AUTHOR` | Chỉ đánh dấu notification thuộc user hiện tại | `FollowRatingNotificationIntegrationTest` (SQL Server) |
 | GET/PUT | `/api/comics/{comicId}/rating` | Authenticated `USER` hoặc `AUTHOR` | Mỗi user một rating/Comic; score 1–5; review tối đa 300; AUTHOR không tự chấm Comic của mình | `FollowRatingNotificationIntegrationTest`, `RatingServiceTest` |
 | GET | `/api/comics/{comicId}/comments` | Public; người viết/`MODERATOR`/`ADMIN` thấy thêm trạng thái riêng | Public chỉ thấy VISIBLE; người viết chỉ thấy comment của mình; moderator thấy hàng đợi theo trạng thái | `CommentServiceTest` |
-| POST | `/api/comics/{comicId}/comments` | `USER` hoặc `AUTHOR` | Chỉ comment lên comic/chapter public; comment mới PENDING; reply phải trỏ comment VISIBLE cùng vị trí | `CommentServiceTest` |
-| PATCH | `/api/comments/{commentId}` | `USER` hoặc `AUTHOR`, owner | Comment VISIBLE/REJECTED sửa xong quay lại PENDING; HIDDEN/DELETED không sửa được | `CommentServiceTest` |
+| POST | `/api/comics/{comicId}/comments` | `USER` hoặc `AUTHOR` | Chỉ comment lên comic/chapter public; trả PENDING ngay rồi AI kiểm duyệt bất đồng bộ; reply phải trỏ comment VISIBLE cùng vị trí | `CommentServiceTest` |
+| PATCH | `/api/comments/{commentId}` | `USER` hoặc `AUTHOR`, owner | Nội dung sửa quay lại PENDING rồi AI kiểm duyệt bất đồng bộ; HIDDEN/DELETED không sửa được | `CommentServiceTest` |
 | DELETE | `/api/comments/{commentId}` | `USER` hoặc `AUTHOR`, owner | Chuyển status sang DELETED, không xóa cứng | `CommentServiceTest` |
 | GET | `/api/moderation/comments/pending` | `MODERATOR` hoặc `ADMIN` | Chỉ comment PENDING; service cũng kiểm tra role | `CommentServiceTest` |
 | POST | `/api/moderation/comments/{commentId}/approve` | `MODERATOR` hoặc `ADMIN` | PENDING → VISIBLE; không tự duyệt comment của mình | `CommentServiceTest` |

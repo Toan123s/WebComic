@@ -79,55 +79,39 @@
 }
 
 .admin-analytics-chart {
-  align-items: stretch;
-  display: flex;
-  gap: 5px;
+  display: block;
   height: 205px;
-  overflow-x: auto;
-  padding: 6px 2px 0;
-}
-
-.admin-analytics-chart__column {
-  align-items: center;
-  display: flex;
-  flex: 1 0 18px;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.admin-analytics-chart__tooltip {
-  color: var(--admin-muted, #6b7280);
-  font-size: 0.62rem;
-  height: 18px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
   width: 100%;
 }
 
-.admin-analytics-chart__bar-area {
-  align-items: end;
-  border-bottom: 1px solid var(--admin-border, #d8dce2);
-  display: flex;
-  flex: 1;
-  justify-content: center;
-  width: 100%;
+.admin-analytics-chart__grid {
+  stroke: var(--admin-border, #e6e8ec);
+  stroke-dasharray: 3 5;
 }
 
-.admin-analytics-chart__bar {
-  background: linear-gradient(180deg, #ed7a62, #d65345);
-  border-radius: 5px 5px 0 0;
-  min-height: 0;
-  max-width: 22px;
-  transition: height 180ms ease;
-  width: 72%;
+.admin-analytics-chart__line {
+  fill: none;
+  stroke: #d65345;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+.admin-analytics-chart__point {
+  fill: white;
+  stroke: #d65345;
+  stroke-width: 2;
 }
 
 .admin-analytics-chart__date {
   color: var(--admin-muted, #6b7280);
-  font-size: 0.65rem;
-  padding-top: 5px;
-  white-space: nowrap;
+  fill: currentColor;
+  font-size: 11px;
+}
+
+.admin-analytics-chart__axis {
+  stroke: var(--admin-border, #d8dce2);
 }
 
 .admin-analytics-breakdown-list {
@@ -201,9 +185,7 @@
     grid-template-columns: 1fr;
   }
 
-  .admin-analytics-chart {
-    height: 180px;
-  }
+  .admin-analytics-chart { height: 180px; }
 }
 
 @media (max-width: 420px) {

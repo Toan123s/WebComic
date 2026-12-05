@@ -20,7 +20,6 @@ export function ReaderLayout() {
   const navigate = useNavigate()
   const [logoutError, setLogoutError] = useState('')
   const isReading = location.pathname.startsWith('/read/')
-
   const handleLogout = async () => {
     setLogoutError('')
     try {
@@ -52,22 +51,6 @@ export function ReaderLayout() {
                   {item.label}
                 </NavLink>
               ))}
-              {isAuthenticated && (
-                <>
-                  <NavLink
-                    className={({ isActive }) => `reader-nav-link ${isActive ? 'is-active' : ''}`}
-                    to="/studio"
-                  >
-                    Creator Studio
-                  </NavLink>
-                  <NavLink
-                    className={({ isActive }) => `reader-nav-link ${isActive ? 'is-active' : ''}`}
-                    to="/admin"
-                  >
-                    Quản trị
-                  </NavLink>
-                </>
-              )}
             </nav>
             <div className="topbar-search"><SearchBar /></div>
             <div className="topbar-account">

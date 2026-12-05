@@ -56,13 +56,18 @@ public class SubscriptionAccessService {
     }
 
     @Transactional(readOnly = true)
+    public boolean hasActiveCreatorPlan(String username) {
+        return userRepository.findByUsername(username)
+                .map(user -> hasActiveCreatorPlan(user.getId()))
+                .orElse(false);
+    }
+
+    @Transactional(readOnly = true)
     public List<String> effectiveRoleNames(Long userId) {
-        boolean creatorPlanActive = hasActiveCreatorPlan(userId);
         return userRoleRepository.findRoleNamesByUserId(userId).stream()
                 .filter(role -> role != null && !role.isBlank())
                 .map(role -> role.trim().toUpperCase(Locale.ROOT))
                 .filter(ALLOWED_ROLES::contains)
-                .filter(role -> !"AUTHOR".equals(role) || creatorPlanActive)
                 .distinct()
                 .sorted()
                 .toList();

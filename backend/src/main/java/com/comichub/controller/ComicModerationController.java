@@ -48,6 +48,12 @@ public class ComicModerationController {
         return ResponseEntity.ok(comicService.getPendingComics());
     }
 
+    @GetMapping("/comics/approved")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<ComicResponse>> getApprovedComics() {
+        return ResponseEntity.ok(comicService.getApprovedComics());
+    }
+
     @PostMapping("/comics/{id}/approve")
     public ResponseEntity<ComicResponse> approveComic(@PathVariable Long id) {
         return ResponseEntity.ok(comicService.approveComic(id));
@@ -83,6 +89,12 @@ public class ComicModerationController {
     @GetMapping("/chapters/pending")
     public ResponseEntity<List<ChapterResponse>> getPendingChapters() {
         return ResponseEntity.ok(chapterService.getPendingChapters());
+    }
+
+    @GetMapping("/chapters/approved")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<ChapterResponse>> getApprovedChapters() {
+        return ResponseEntity.ok(chapterService.getApprovedChapters());
     }
 
     @PostMapping("/chapters/{chapterId}/approve")

@@ -60,7 +60,7 @@ public class ChapterRevisionService {
     private final UserRepository userRepository;
     private final ModerationLogRepository moderationLogRepository;
     private final FileStorageService fileStorageService;
-    private final S3StorageService s3StorageService;
+    private final ChapterImageStorageService chapterImageStorageService;
 
     public ChapterRevisionService(
             ChapterRevisionRepository revisionRepository,
@@ -70,7 +70,7 @@ public class ChapterRevisionService {
             UserRepository userRepository,
             ModerationLogRepository moderationLogRepository,
             FileStorageService fileStorageService,
-            S3StorageService s3StorageService) {
+            ChapterImageStorageService chapterImageStorageService) {
         this.revisionRepository = revisionRepository;
         this.revisionPageRepository = revisionPageRepository;
         this.chapterRepository = chapterRepository;
@@ -78,7 +78,7 @@ public class ChapterRevisionService {
         this.userRepository = userRepository;
         this.moderationLogRepository = moderationLogRepository;
         this.fileStorageService = fileStorageService;
-        this.s3StorageService = s3StorageService;
+        this.chapterImageStorageService = chapterImageStorageService;
     }
 
     @Transactional
@@ -162,12 +162,12 @@ public class ChapterRevisionService {
         for (int index = 0; index < files.size(); index++) {
             FileStorageService.ValidatedImage image =
                     fileStorageService.validate(files.get(index));
-            String objectKey = s3StorageService.createChapterPageKey(
+            String objectKey = chapterImageStorageService.createPageKey(
                     revision.getChapter().getComic().getId(),
                     revision.getChapter().getId(),
                     image.extension());
             uploadedKeys.add(objectKey);
-            s3StorageService.upload(objectKey, image);
+            chapterImageStorageService.upload(objectKey, image);
 
             ChapterRevisionPage page = new ChapterRevisionPage();
             page.setRevision(revision);
@@ -209,10 +209,10 @@ public class ChapterRevisionService {
         return orderedPages.stream().map(this::toPageResponse).toList();
     }
 
-    public String getRevisionPageImageUrl(Long pageId) {
+    public ChapterImageDelivery getRevisionPageImageDelivery(Long pageId) {
         ChapterRevisionPage page = findRevisionPage(pageId);
         requireOwnerOrModerator(page.getRevision().getChapter());
-        return s3StorageService.createPresignedGetUrl(page.getImageUrl());
+        return chapterImageStorageService.getImage(page.getImageUrl());
     }
 
     @Transactional
@@ -626,7 +626,7 @@ public class ChapterRevisionService {
 
     private void deleteFileAndLogFailure(String objectKey) {
         try {
-            s3StorageService.delete(objectKey);
+            chapterImageStorageService.delete(objectKey);
         } catch (RuntimeException exception) {
             LOGGER.error(
                     "Xóa S3 object thất bại sau transaction; dùng Object Key này để retry thủ công: {}",

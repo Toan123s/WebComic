@@ -48,25 +48,35 @@ Schema hiện có đã đủ cột/unique constraint cho digest; không cần mi
 ## Reader AI
 | Method | Endpoint | Mục đích/trạng thái |
 |---|---|---|
-| POST | `/api/reader/ai/chat` | IMPLEMENTED — cần đăng nhập và gói READER_AI hoặc CREATOR đang hoạt động; hết quyền trả `402`; gợi ý tối đa 3 truyện từ 20 comic PUBLISHED có rating cao nhất |
+| GET | `/api/reader/ai/conversations` | Lấy danh sách hội thoại của tài khoản hiện tại |
+| POST | `/api/reader/ai/conversations` | Tạo hội thoại mới |
+| GET | `/api/reader/ai/conversations/{id}/messages` | Lấy tin nhắn của hội thoại thuộc tài khoản hiện tại |
+| DELETE | `/api/reader/ai/conversations/{id}` | Xóa hội thoại và toàn bộ tin nhắn của nó |
+| POST | `/api/reader/ai/chat` | Cần đăng nhập và gói READER_AI hoặc CREATOR đang hoạt động; chưa có gói hoạt động trả `402`; gợi ý tối đa 3 truyện từ catalog PUBLISHED |
 
-Request gồm `message` (1–500 ký tự) và `history` (tối đa 8 tin nhắn USER/ASSISTANT, mỗi tin tối đa 1000 ký tự). Response gồm `reply` và `recommendations`; ID gợi ý do model trả về được backend đối chiếu catalog trước khi trả cho frontend. Hội thoại chỉ lưu ở trạng thái frontend, không persist trên server. Nếu AI chưa cấu hình, endpoint trả `503`.
+Chat request gồm `message` (1–500 ký tự), `history` (tối đa 8 tin nhắn; server lấy ngữ cảnh đã lưu và không tin history do client gửi) và `conversationId` (null để tự tạo hội thoại hoặc ID thuộc user hiện tại). Response gồm `conversationId`, `reply` và `recommendations`; recommendation ID được kiểm tra với catalog trước khi trả cho frontend. Hội thoại được lưu theo tài khoản đến khi chính chủ xóa; lịch sử gần nhất tối đa 8 tin được dùng làm context cho lượt AI kế tiếp. Hội thoại của tài khoản khác trả `404`. Nếu AI chưa cấu hình, endpoint trả `503`; nếu nhà cung cấp AI từ chối yêu cầu/lỗi xác thực, backend trả `502` để phân biệt với lỗi access token. Cần chạy `database/migration/010_reader_ai_chat_history.sql` trước khi khởi động backend với `ddl-auto=validate`.
 
 Các lời chào ngắn thông dụng như `hi` và `xin chào` được phản hồi trực tiếp, không gọi model. Tin nhắn cần tư vấn/gợi ý truyện vẫn dùng catalog và Gemini. Tích hợp bằng Spring AI 2.0.0 + Gemini. Cấu hình riêng ở backend: `AI_ENABLED=true`, `SPRING_AI_MODEL_CHAT=google-genai`, `GOOGLE_AI_API_KEY` và tùy chọn `GOOGLE_AI_MODEL` (mặc định `gemini-3.8-flash`). Không đặt API key trong frontend hoặc commit file `.env`.
+
+## AI comic moderation
+
+Khi AUTHOR gửi truyện duyệt, Spring AI chỉ đánh giá tên và mô tả; không gửi ảnh bìa hoặc trang truyện. Quyết định APPROVE/REJECT chỉ tự động khi confidence từ `0.90` và thuộc nhóm rõ ràng; kết quả không chắc chắn, lỗi model hoặc thiếu cấu hình giữ truyện ở `PENDING`. AI duyệt sẽ chuyển sang `APPROVED` nhưng không tự xuất bản; ADMIN kiểm tra hàng đợi đã duyệt và thực hiện publish. Chapter vẫn có hàng đợi duyệt riêng. Bật bằng `COMIC_MODERATION_AI_ENABLED=true` cùng cấu hình Google GenAI.
 
 ## Subscription và VNPay
 | Method | Endpoint | Mục đích/trạng thái |
 |---|---|---|
-| GET | `/api/subscriptions/plans` | IMPLEMENTED — public; liệt kê gói, giá tháng và `purchaseEnabled` |
+| GET | `/api/subscriptions/plans` | IMPLEMENTED — public; liệt kê gói, giá tháng và các kỳ hạn với giá/ưu đãi/`purchaseEnabled` |
 | GET | `/api/subscriptions/me` | IMPLEMENTED — cần đăng nhập; trạng thái và hạn gói của chính user |
-| POST | `/api/payments/vnpay/checkout` | IMPLEMENTED — cần đăng nhập; body `{ "planCode": "READER_AI" \| "CREATOR" }`, server tự lấy giá và trả `txnRef`, `paymentUrl` |
-| GET | `/api/payments/vnpay/return` | IMPLEMENTED — callback trình duyệt VNPay; kiểm tra chữ ký trước khi chuyển về `/payment/result` |
-| GET | `/api/payments/vnpay/ipn` | IMPLEMENTED — IPN server-to-server; xác thực chữ ký, merchant, amount, tiền tệ, order và xử lý idempotent |
+| POST | `/api/payments/vnpay/checkout` | IMPLEMENTED — cần đăng nhập; body `{ "planCode": "READER_AI" \| "CREATOR", "durationMonths": 1 \| 6 }` (6 tháng chỉ áp dụng cho `READER_AI`), server tự lấy giá và trả `txnRef`, `paymentUrl` |
+| GET | `/api/payments/vnpay/return` | IMPLEMENTED — callback trình duyệt VNPay; xác thực và xử lý callback trước khi chuyển về `/payment/result`; đơn `PENDING` có thể đối soát bằng QueryDR hoặc được IPN cập nhật |
+| GET | `/api/payments/vnpay/ipn` | IMPLEMENTED — IPN server-to-server; xác thực chữ ký, merchant, amount, tiền tệ, order và xử lý idempotent; tự kích hoạt gói khi thanh toán hợp lệ, không cần duyệt thủ công |
+| GET | `/api/payments/orders` | IMPLEMENTED — cần đăng nhập; lịch sử tối đa 20 giao dịch gần nhất của chính user |
 | GET | `/api/payments/orders/{txnRef}` | IMPLEMENTED — cần đăng nhập; chỉ chủ giao dịch xem trạng thái |
+| POST | `/api/payments/orders/{txnRef}/check` | IMPLEMENTED — cần đăng nhập; chỉ chủ đơn được QueryDR với VNPay; chỉ phản hồi có chữ ký hợp lệ, đúng đơn và số tiền mới kích hoạt; lỗi/đang xử lý giữ `PENDING` |
 
-Hai gói tháng là `READER_AI` và `CREATOR`; Creator bao gồm quyền AI. Đọc truyện vẫn miễn phí. Gia hạn thủ công; mỗi thanh toán hợp lệ cộng thêm một tháng từ thời điểm hết hạn hiện tại (hoặc từ hiện tại nếu đã hết hạn). Hết hạn Creator giữ nguyên truyện đã xuất bản nhưng backend bỏ quyền `AUTHOR`; role trả về lúc login/refresh/OAuth exchange cũng phản ánh quyền hiệu lực. Giá mặc định `0`, nên checkout bị khóa cho tới khi giá và thông tin merchant VNPay được cấu hình. Không nhận giá từ client. Checkout dùng sandbox nếu `VNPAY_PAYMENT_URL` không đổi.
+Hai gói là `READER_AI` và `CREATOR`; Creator bao gồm quyền AI. Đọc truyện vẫn miễn phí. Reader AI có kỳ hạn 1 tháng và 6 tháng; cấu hình hiện tại là 10.000đ/tháng hoặc 50.000đ/6 tháng (tiết kiệm 10.000đ so với mua 6 tháng lẻ). Creator hiện bán theo tháng. Khi thanh toán hợp lệ, số tháng đã mua được cộng nối từ ngày hết hạn hiện tại (hoặc từ hiện tại nếu đã hết hạn); callback lặp lại không cộng kỳ hạn lần nữa và vẫn trả đúng trạng thái cuối của đơn. Hết hạn Creator giữ nguyên truyện đã xuất bản nhưng backend bỏ quyền `AUTHOR`; role trả về lúc login/refresh/OAuth exchange cũng phản ánh quyền hiệu lực. Giá mặc định `0`, nên checkout bị khóa cho tới khi giá và thông tin merchant VNPay được cấu hình. Không nhận giá từ client. Checkout dùng sandbox nếu `VNPAY_PAYMENT_URL` không đổi.
 
-Thêm `.env` backend: `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_PAYMENT_URL`, `VNPAY_RETURN_URL`, `VNPAY_READER_AI_PRICE_VND`, `VNPAY_CREATOR_PRICE_VND`. Chạy migration `database/migration/008_subscription_payments.sql` trên SQL Server trước khi khởi động backend mới. IPN cần backend có URL HTTPS công khai; callback localhost chỉ phù hợp kiểm thử trình duyệt, không xác minh được IPN từ VNPay.
+Thêm `.env` backend: `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_PAYMENT_URL`, `VNPAY_RETURN_URL`, `VNPAY_QUERY_URL`, `VNPAY_SERVER_IP_ADDR`, `VNPAY_READER_AI_PRICE_VND`, `VNPAY_READER_AI_SIX_MONTH_PRICE_VND`, `VNPAY_CREATOR_PRICE_VND`. QueryDR mặc định trỏ sandbox; khi triển khai phải đặt endpoint đúng môi trường và IP public của backend được VNPay đăng ký. Với database mới, chạy migration `008_subscription_payments.sql` rồi `009_payment_order_duration.sql`; với database đã chạy 008, chỉ chạy 009 trước khi khởi động backend mới. Migration giữ các đơn cũ ở kỳ hạn 1 tháng. IPN cần backend có URL HTTPS công khai; callback localhost chỉ phù hợp kiểm thử trình duyệt, không xác minh được IPN từ VNPay.
 
 ## 4. User
 | Method | Endpoint | Mục đích/trạng thái |
@@ -97,8 +107,10 @@ Role assignment và đổi trạng thái tài khoản đã có qua API quản tr
 | GET | `/api/comics/{id}/cover/{fileName}` | Ảnh bìa S3 private; URL ổn định chuyển hướng tới presigned URL |
 | GET | `/api/comics/{id}/revisions` | Lịch sử revision; giới hạn theo owner/MODERATOR/ADMIN |
 | DELETE | `/api/comics/{id}` | IMPLEMENTED — AUTHOR sở hữu hoặc ADMIN; xóa mềm |
-| POST | `/api/comics/{id}/submit` | IMPLEMENTED — owner AUTHOR chuyển DRAFT/REJECTED sang PENDING |
+| POST | `/api/comics/{id}/submit` | IMPLEMENTED — owner AUTHOR gửi DRAFT/REJECTED; AI confidence cao có thể chuyển APPROVED/REJECTED, còn lại PENDING |
 | PATCH | `/api/comics/{id}/publish` | IMPLEMENTED — chỉ ADMIN; chỉ chuyển APPROVED sang PUBLISHED |
+| GET | `/api/moderation/comics/pending` | IMPLEMENTED — MODERATOR/ADMIN xem kết quả cần người kiểm tra |
+| GET | `/api/moderation/comics/approved` | IMPLEMENTED — chỉ ADMIN xem truyện đã duyệt, đang chờ publish |
 | GET | `/api/moderation/comic-revisions/pending` | IMPLEMENTED — MODERATOR/ADMIN |
 | POST | `/api/moderation/comic-revisions/{revisionId}/approve` | IMPLEMENTED — MODERATOR/ADMIN; không tự duyệt |
 | POST | `/api/moderation/comic-revisions/{revisionId}/reject` | IMPLEMENTED — MODERATOR/ADMIN; yêu cầu lý do, không tự từ chối |
@@ -138,9 +150,10 @@ Revision của truyện đã công khai lưu trong bảng `comic_revisions`. Khi
 | DELETE | `/api/chapter-pages/{pageId}` | IMPLEMENTED — xóa trang khỏi chapter DRAFT/REJECTED, đánh lại số trang liên tiếp |
 | GET | `/api/chapter-pages/{pageId}/image` | IMPLEMENTED — phục vụ ảnh; kiểm tra chapter public hoặc quyền owner/MODERATOR/ADMIN |
 | GET | `/api/moderation/chapters/pending` | IMPLEMENTED — danh sách chapter chờ duyệt, MODERATOR/ADMIN |
+| GET | `/api/moderation/chapters/approved` | IMPLEMENTED — danh sách chapter đã duyệt, chờ publish; chỉ ADMIN |
 | POST | `/api/moderation/chapters/{chapterId}/approve` | IMPLEMENTED — duyệt chapter thành `APPROVED`, MODERATOR/ADMIN; không tự duyệt |
 | POST | `/api/moderation/chapters/{chapterId}/reject` | IMPLEMENTED — từ chối chapter, bắt buộc có `note`, MODERATOR/ADMIN; không tự từ chối |
-| POST | `/api/chapters/{chapterId}/publish` | IMPLEMENTED — chỉ ADMIN; chỉ chapter `APPROVED` của comic `PUBLISHED` được chuyển sang `PUBLISHED` |
+| POST | `/api/chapters/{chapterId}/publish` | IMPLEMENTED — chỉ ADMIN; chỉ chapter `APPROVED` của comic `PUBLISHED` được chuyển sang `PUBLISHED`; thao tác từ hàng đợi chapter đã duyệt |
 | GET | `/api/moderation/chapter-revisions/pending` | MODERATOR/ADMIN xem chapter revisions đang chờ |
 | POST | `/api/moderation/chapter-revisions/{revisionId}/approve` | MODERATOR/ADMIN áp dụng snapshot; bản public cũ được thay trong transaction sau khi duyệt |
 | POST | `/api/moderation/chapter-revisions/{revisionId}/reject` | MODERATOR/ADMIN từ chối kèm note; giữ bản public cũ |
@@ -151,8 +164,8 @@ Upload chỉ nhận JPEG/PNG/WebP; giới hạn mỗi ảnh và tổng request t
 | Method | Endpoint | Mục đích |
 |---|---|---|
 | GET | `/api/comics/{comicId}/comments` | IMPLEMENTED — public chỉ thấy comment VISIBLE; người viết thấy comment của mình chưa bị xóa; MODERATOR/ADMIN thấy toàn bộ trạng thái. `chapterId` lọc theo chapter |
-| POST | `/api/comics/{comicId}/comments` | IMPLEMENTED — USER/AUTHOR tạo comment PENDING; comment/reply chỉ trên comic/chapter đã public |
-| PATCH | `/api/comments/{commentId}` | IMPLEMENTED — USER/AUTHOR chỉ sửa comment của mình; sửa comment VISIBLE/REJECTED đưa lại về PENDING; comment HIDDEN/DELETED không sửa được |
+| POST | `/api/comics/{comicId}/comments` | IMPLEMENTED — USER/AUTHOR tạo comment PENDING và nhận phản hồi ngay; AI kiểm duyệt bất đồng bộ sau commit; comment/reply chỉ trên comic/chapter đã public |
+| PATCH | `/api/comments/{commentId}` | IMPLEMENTED — USER/AUTHOR chỉ sửa comment của mình; nội dung sửa được đưa về PENDING và AI kiểm duyệt bất đồng bộ; comment HIDDEN/DELETED không sửa được |
 | DELETE | `/api/comments/{commentId}` | IMPLEMENTED — USER/AUTHOR chỉ xóa comment của mình bằng trạng thái DELETED |
 | GET | `/api/moderation/comments/pending` | IMPLEMENTED — MODERATOR/ADMIN xem hàng đợi comment PENDING |
 | POST | `/api/moderation/comments/{commentId}/approve` | IMPLEMENTED — MODERATOR/ADMIN chuyển PENDING thành VISIBLE; không tự duyệt comment của mình |

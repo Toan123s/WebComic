@@ -10,6 +10,7 @@ export function EmailVerificationPage() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const creatorFlow = searchParams.get('flow') === 'creator'
 
   useEffect(() => {
     if (!token) return
@@ -17,7 +18,9 @@ export function EmailVerificationPage() {
     void authApi.verifyEmail(token)
       .then(() => {
         if (!active) return
-        setMessage('Email đã được xác minh. Bạn có thể đăng nhập.')
+        setMessage(
+          'Email đã được xác minh. Bạn có thể đăng nhập; nếu đăng ký Creator, hãy mở trang gói Creator riêng để đăng ký và vào Studio.',
+        )
         window.history.replaceState({}, '', '/verify-email')
       })
       .catch((requestError: unknown) => {
@@ -51,7 +54,11 @@ export function EmailVerificationPage() {
         <p role="status">{busy ? 'Đang xác minh email...' : message || error}</p>
       ) : (
         <>
-          <p>ComicHub đã gửi liên kết xác minh nếu tài khoản cần xác nhận email.</p>
+          <p>
+            {creatorFlow
+              ? 'ComicHub đã gửi liên kết xác minh nếu tài khoản cần xác nhận email. Sau khi xác minh, đăng nhập và chọn gói Creator riêng để mở Studio.'
+              : 'ComicHub đã gửi liên kết xác minh nếu tài khoản cần xác nhận email.'}
+          </p>
           <form className="auth-form" onSubmit={(event) => void resend(event)}>
             <label>
               Email
@@ -73,7 +80,15 @@ export function EmailVerificationPage() {
       )}
       {error && token && <p className="form-error" role="alert">{error}</p>}
       {message && token && <p className="form-success" role="status">{message}</p>}
-      <p className="auth-switch"><Link to="/login">Đến đăng nhập</Link></p>
+      <p className="auth-switch">
+        <Link
+          state={{ from: { pathname: creatorFlow ? '/creator/plans' : '/' } }}
+          to="/login"
+        >
+          Đến đăng nhập
+        </Link>
+        {creatorFlow && <> · <Link to="/creator/plans">Xem gói Creator</Link></>}
+      </p>
     </main>
   )
 }

@@ -11,6 +11,7 @@ import com.comichub.repository.PaymentOrderRepository;
 import com.comichub.repository.SubscriptionRepository;
 import com.comichub.repository.UserRepository;
 import com.comichub.repository.UserRoleRepository;
+import jakarta.servlet.DispatcherType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,6 +84,13 @@ class SecurityAuthorizationIntegrationTest {
     }
 
     @Test
+    void invalidBearerTokenCanReadPublicCategories() throws Exception {
+        mockMvc.perform(get("/api/categories")
+                        .header("Authorization", "Bearer invalid"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void anonymousCanReadComicRecommendations() throws Exception {
         mockMvc.perform(get("/api/comics/1/recommendations"))
                 .andExpect(status().isOk());
@@ -98,6 +106,16 @@ class SecurityAuthorizationIntegrationTest {
     void invalidBearerTokenCannotReadUserAdministration() throws Exception {
         mockMvc.perform(get("/api/users").header("Authorization", "Bearer invalid"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void errorDispatchDoesNotRequireAuthentication() throws Exception {
+        mockMvc.perform(get("/error").with(request -> {
+                    request.setDispatcherType(DispatcherType.ERROR);
+                    return request;
+                }))
+                .andExpect(result -> org.junit.jupiter.api.Assertions.assertNotEquals(
+                        401, result.getResponse().getStatus()));
     }
 
     @Test
@@ -152,6 +170,7 @@ class SecurityAuthorizationIntegrationTest {
         payment.setTxnRef("analytics-" + UUID.randomUUID());
         payment.setPlanCode("CREATOR");
         payment.setAmountVnd(49_900L);
+        payment.setDurationMonths(1);
         payment.setStatus("PAID");
         payment.setCreatedAt(paidAt);
         payment.setPaidAt(paidAt);
@@ -310,6 +329,34 @@ class SecurityAuthorizationIntegrationTest {
     }
 
     @Test
+    @Transactional
+    void publicCreatorRegistrationGrantsStudioIdentityWithoutActivePlan() throws Exception {
+        String username = "creator-" + UUID.randomUUID().toString().substring(0, 10);
+        String response = mockMvc.perform(post("/api/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "username": "%s",
+                                  "email": "%s@example.test",
+                                  "password": "valid-password",
+                                  "creatorSignup": true
+                                }
+                                """.formatted(username, username)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        long userId = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(response).path("id").asLong();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                java.util.Set.of("AUTHOR", "USER"),
+                java.util.Set.copyOf(userRoleRepository.findRoleNamesByUserId(userId)));
+        org.junit.jupiter.api.Assertions.assertFalse(
+                subscriptionRepository.findByUser_IdAndPlanCode(userId, "CREATOR").isPresent());
+    }
+
+    @Test
     void publicRegistrationRejectsInvalidRequiredFields() throws Exception {
         mockMvc.perform(post("/api/users")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -380,6 +427,7 @@ class SecurityAuthorizationIntegrationTest {
     void authorCannotSubmitAnotherAuthorsComic() throws Exception {
         User authorA = saveUser("owner-a");
         User authorB = saveUser("owner-b");
+        activateCreatorPlan(authorA);
         Comic comic = saveComic(authorB);
 
         mockMvc.perform(post("/api/comics/" + comic.getId() + "/submit")
@@ -391,6 +439,7 @@ class SecurityAuthorizationIntegrationTest {
     @Transactional
     void authorCanSubmitOwnComic() throws Exception {
         User author = saveUser("owner");
+        activateCreatorPlan(author);
         Comic comic = saveComic(author);
 
         mockMvc.perform(post("/api/comics/" + comic.getId() + "/submit")
@@ -403,6 +452,7 @@ class SecurityAuthorizationIntegrationTest {
     void authorCannotEditAnotherAuthorsChapter() throws Exception {
         User authorA = saveUser("chapter-owner-a");
         User authorB = saveUser("chapter-owner-b");
+        activateCreatorPlan(authorA);
         Comic comic = saveComic(authorB);
         Chapter chapter = new Chapter();
         chapter.setComic(comic);
@@ -419,6 +469,46 @@ class SecurityAuthorizationIntegrationTest {
                         .contentType("application/json")
                         .content("{\"title\":\"Unauthorized edit\"}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @Transactional
+    void expiredCreatorCanReadStudioDataButCannotCreateComic() throws Exception {
+        User author = saveUser("expired-creator");
+        saveCreatorPlan(author, LocalDateTime.now().minusDays(1));
+        saveComic(author);
+
+        mockMvc.perform(get("/api/comics/mine")
+                        .with(user(author.getUsername()).roles("AUTHOR")))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/comics")
+                        .with(user(author.getUsername()).roles("AUTHOR"))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "expired plan comic",
+                                  "description": "test",
+                                  "coverUrl": "https://example.test/cover.png"
+                                }
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    private void activateCreatorPlan(User user) {
+        saveCreatorPlan(user, LocalDateTime.now().plusDays(30));
+    }
+
+    private void saveCreatorPlan(User user, LocalDateTime expiresAt) {
+        Subscription subscription = new Subscription();
+        subscription.setUser(user);
+        subscription.setPlanCode("CREATOR");
+        subscription.setStatus("ACTIVE");
+        subscription.setStartsAt(LocalDateTime.now().minusDays(1));
+        subscription.setExpiresAt(expiresAt);
+        subscription.setUpdatedAt(LocalDateTime.now());
+        subscriptionRepository.saveAndFlush(subscription);
     }
 
     private User saveUser(String prefix) {

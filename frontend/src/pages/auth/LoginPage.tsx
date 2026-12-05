@@ -26,8 +26,11 @@ export function LoginPage() {
     setSubmitting(true)
     try {
       const newSession = await login({ usernameOrEmail: usernameOrEmail.trim(), password })
-      const state = location.state as { from?: { pathname?: string } } | null
-      navigate(getPostLoginPath(newSession, state?.from?.pathname), { replace: true })
+      const state = location.state as { from?: { pathname?: string; search?: string } } | null
+      const fromPath = state?.from?.pathname
+      const postLoginPath = getPostLoginPath(newSession, fromPath)
+      const search = postLoginPath === fromPath ? state?.from?.search ?? '' : ''
+      navigate(`${postLoginPath}${search}`, { replace: true })
     } catch (requestError) {
       setError(getApiErrorMessage(requestError))
     } finally {
@@ -80,7 +83,10 @@ export function LoginPage() {
         </form>
         <div className="auth-divider"><span>HOẶC TIẾP TỤC QUA</span></div>
         <SocialLoginButtons />
-        <p className="auth-switch">Chưa có tài khoản? <Link to="/register">Đăng ký ngay</Link></p>
+        <p className="auth-switch">
+          Chưa có tài khoản? <Link to="/register">Đăng ký Reader</Link>
+          {' · '} <Link to="/register/creator">Đăng ký Creator</Link>
+        </p>
       </section>
     </AuthShowcase>
   )

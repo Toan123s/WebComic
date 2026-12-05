@@ -18,12 +18,13 @@
 - Đăng ký/khôi phục mật khẩu chỉ coi là có khi API, policy và test đã tồn tại.
 
 ## 2.1 Gói thành viên và thanh toán
-- Đọc truyện luôn miễn phí; Reader AI cần gói tháng `READER_AI`; Creator cần gói tháng `CREATOR`, gói này bao gồm AI.
-- Gia hạn thủ công theo tháng ở phiên bản đầu; không tự động trừ tiền. Gia hạn khi còn hạn nối tiếp từ ngày hết hạn hiện tại.
+- Đọc truyện luôn miễn phí; Reader AI cần gói `READER_AI`; Creator cần gói `CREATOR`, gói này bao gồm AI.
+- Reader AI hỗ trợ kỳ hạn 1 tháng và 6 tháng; gói 6 tháng có giá ưu đãi. Creator hiện thanh toán theo tháng. Không tự động trừ tiền; khi còn hạn, kỳ hạn đã thanh toán được cộng nối từ ngày hết hạn hiện tại.
 - Khi gói Reader AI hết hạn, người dùng vẫn đọc truyện bình thường nhưng AI yêu cầu gia hạn.
+- Lịch sử ComicHub AI lưu theo tài khoản đến khi chủ tài khoản xóa từng cuộc trò chuyện; chỉ chủ tài khoản được xem hoặc xóa. Chỉ tối đa 8 tin nhắn gần nhất được đưa vào context mỗi lượt AI.
 - Khi gói Creator hết hạn, truyện đã xuất bản vẫn hiển thị và đọc được; quyền quản lý nội dung và quyền Creator AI bị khóa cho tới khi gia hạn.
-- VNPay là cổng thanh toán đã chọn. Chỉ kích hoạt quyền sau khi callback/IPN hợp lệ; không nhận số tiền hoặc kết quả thành công do frontend tự khai.
-- **Chưa chốt giá:** không bật checkout khi chưa cấu hình giá và merchant credentials; không tự đặt giá thay nhóm.
+- VNPay là cổng thanh toán đã chọn. Backend tự kích hoạt quyền ngay khi nhận callback/IPN hợp lệ; không có bước duyệt thủ công và không nhận số tiền hoặc kết quả thành công do frontend tự khai. Đơn `PENDING` có thể được chủ đơn yêu cầu đối soát với VNPay qua QueryDR; chỉ phản hồi có chữ ký hợp lệ, đúng merchant/mã đơn, trạng thái thành công và số tiền khớp mới kích hoạt gói. Lỗi truy vấn hoặc trạng thái chưa hoàn tất giữ nguyên đơn, không thanh toán lại.
+- Giá do backend cấu hình theo kỳ hạn; không nhận giá từ client. Không bật checkout cho kỳ hạn chưa cấu hình hoặc khi thiếu merchant credentials.
 
 ## 3. Role và quyền
 - Quyền thực tế căn cứ bảng `roles`, `user_roles`, seed và security config.
@@ -84,6 +85,9 @@
 ## 7. Report và moderation
 - Report phải có đối tượng/lý do hợp lệ.
 - Chỉ role được cấp mới xử lý report/moderation.
+- AI dùng Spring AI để sàng lọc tên và mô tả truyện khi tác giả gửi duyệt; AI không phân tích ảnh bìa hoặc trang truyện.
+- Chỉ tự duyệt/từ chối khi độ tin cậy từ 0.90 và nhóm vi phạm rõ ràng; kết quả không chắc chắn hoặc lỗi AI phải ở `PENDING` để Moderator xử lý.
+- Truyện AI duyệt chuyển `APPROVED` nhưng không tự xuất bản; chỉ ADMIN mới xuất bản. Chapter vẫn đi qua hàng đợi kiểm duyệt riêng.
 - Trạng thái phải theo luồng đã thống nhất; ghi moderation log khi nghiệp vụ/schema yêu cầu.
 - **Cần chốt:** trạng thái report, quyền moderator/admin và hành động sau xử lý.
 

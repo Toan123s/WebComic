@@ -95,8 +95,18 @@ export const adminApi = {
     return data
   },
 
+  async getApprovedComics(): Promise<Comic[]> {
+    const { data } = await apiClient.get<Comic[]>('/api/moderation/comics/approved')
+    return data
+  },
+
   async approveComic(id: number): Promise<Comic> {
     const { data } = await apiClient.post<Comic>(`/api/moderation/comics/${id}/approve`)
+    return data
+  },
+
+  async publishComic(id: number): Promise<Comic> {
+    const { data } = await apiClient.patch<Comic>(`/api/comics/${id}/publish`)
     return data
   },
 
@@ -133,8 +143,18 @@ export const adminApi = {
     return data
   },
 
+  async getApprovedChapters(): Promise<AdminChapter[]> {
+    const { data } = await apiClient.get<AdminChapter[]>('/api/moderation/chapters/approved')
+    return data
+  },
+
   async approveChapter(id: number): Promise<AdminChapter> {
     const { data } = await apiClient.post<AdminChapter>(`/api/moderation/chapters/${id}/approve`)
+    return data
+  },
+
+  async publishChapter(id: number): Promise<AdminChapter> {
+    const { data } = await apiClient.post<AdminChapter>(`/api/chapters/${id}/publish`)
     return data
   },
 

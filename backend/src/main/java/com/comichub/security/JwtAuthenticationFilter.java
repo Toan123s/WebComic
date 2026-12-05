@@ -18,6 +18,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -28,6 +30,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    private static final Logger log =
+            LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
     private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
@@ -65,10 +70,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String jwt = authHeader.substring(separator + 1).trim();
         if (jwt.isEmpty()) {
-            response.sendError(
-                    HttpServletResponse.SC_UNAUTHORIZED,
-                    "Access token không hợp lệ hoặc đã hết hạn"
-            );
+            filterChain.doFilter(request, response);
             return;
         }
 
@@ -78,10 +80,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             username = jwtService.extractUsername(jwt);
         } catch (JwtException | IllegalArgumentException exception) {
-            response.sendError(
-                    HttpServletResponse.SC_UNAUTHORIZED,
-                    "Access token không hợp lệ hoặc đã hết hạn"
-            );
+            log.warn("JWT rejected for {} ({})",
+                    request.getRequestURI(), exception.getClass().getSimpleName());
+            filterChain.doFilter(request, response);
             return;
         }
 
@@ -95,13 +96,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         userDetailsService.loadUserByUsername(username);
 
                 // Bước 7: Kiểm tra tài khoản và token
-                if (!userDetails.isEnabled()
-                        || !jwtService.isTokenValid(jwt, userDetails)) {
+                if (!userDetails.isEnabled()) {
+                    log.warn("JWT rejected for {} because the account is inactive "
+                                    + "or unverified",
+                            request.getRequestURI());
+                    filterChain.doFilter(request, response);
+                    return;
+                }
 
-                    response.sendError(
-                            HttpServletResponse.SC_UNAUTHORIZED,
-                            "Access token không hợp lệ hoặc tài khoản không hoạt động"
-                    );
+                if (!jwtService.isTokenValid(jwt, userDetails)) {
+                    log.warn("JWT rejected for {} because token claims are invalid",
+                            request.getRequestURI());
+                    filterChain.doFilter(request, response);
                     return;
                 }
 
@@ -124,10 +130,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         .setAuthentication(authentication);
 
             } catch (UsernameNotFoundException exception) {
-                response.sendError(
-                        HttpServletResponse.SC_UNAUTHORIZED,
-                        "Access token không hợp lệ hoặc tài khoản không hoạt động"
-                );
+                log.warn("JWT rejected for {} because the account was not found",
+                        request.getRequestURI());
+                filterChain.doFilter(request, response);
                 return;
             }
         }

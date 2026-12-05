@@ -30,7 +30,7 @@ public class ComicCategoryController {
     }
 
     @PutMapping("/api/comics/{comicId}/categories")
-    @PreAuthorize("hasRole('AUTHOR')")
+    @PreAuthorize("hasRole('AUTHOR') and @subscriptionAccessService.hasActiveCreatorPlan(authentication.name)")
     public ResponseEntity<List<CategoryResponse>> setComicCategories(
             @PathVariable Long comicId,
             @Valid @RequestBody ComicCategoryRequest request) {

@@ -120,6 +120,7 @@ Chỉ đánh dấu `[x]` sau khi chạy test. Chức năng chưa triển khai gh
 - [x] Gợi ý chỉ trả về comic ID thuộc catalog PUBLISHED; loại ID không hợp lệ, trùng và giới hạn tối đa 3 kết quả (unit test).
 - [x] AI chưa bật trả lỗi `503` có thông báo cấu hình rõ ràng.
 - [x] Lời chào phổ biến được trả lời nhanh mà không gọi Gemini.
+- [x] Lịch sử nhiều hội thoại được lưu theo tài khoản, tải lại được, có thể xóa; kiểm tra ownership ở service.
 - [ ] Không có READER_AI/CREATOR active nhận `402`; gói còn hạn được gọi AI.
 
 ## Subscription/VNPay
@@ -137,7 +138,7 @@ Chỉ đánh dấu `[x]` sau khi chạy test. Chức năng chưa triển khai gh
 - [ ] Password reset dùng token một lần, response không làm lộ email tồn tại; gửi email bảo mật sau đổi mật khẩu.
 - [ ] Google OAuth chỉ nhận email đã xác minh; Facebook account cần xác minh email; JWT chỉ được trả qua one-time code exchange.
 - [ ] Gọi Gemini thật bằng API key local; không lưu secret vào repository.
-- [ ] Endpoint yêu cầu đăng nhập; frontend gửi hội thoại tối đa 8 tin và hiển thị lỗi dịch vụ.
+- [ ] Endpoint chat yêu cầu đăng nhập và gói đang hoạt động; hội thoại lưu bền vững trong database, giao diện tải/tạo/xóa hội thoại.
 
 ## 10. Mẫu ghi lỗi
 - ID/tiêu đề:

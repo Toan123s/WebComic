@@ -6,6 +6,20 @@ export interface ReaderAiMessage {
 }
 
 export interface ReaderAiChatResponse {
+  conversationId: number
   reply: string
+  recommendations: ComicSummary[]
+}
+
+export interface ReaderAiConversation {
+  id: number
+  title: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ReaderAiConversationMessage extends ReaderAiMessage {
+  id: number
+  createdAt: string
   recommendations: ComicSummary[]
 }

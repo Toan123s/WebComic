@@ -19,7 +19,6 @@ import java.util.Base64;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -69,7 +68,8 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    void rejectsMalformedBearerToken() throws ServletException, IOException {
+    void letsRequestsWithMalformedBearerTokenContinueWithoutAuthentication()
+            throws ServletException, IOException {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer invalid");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -77,12 +77,13 @@ class JwtAuthenticationFilterTest {
 
         filter.invoke(request, response, chain);
 
-        assertEquals(401, response.getStatus());
-        verify(chain, never()).doFilter(request, response);
+        assertEquals(200, response.getStatus());
+        verify(chain).doFilter(request, response);
     }
 
     @Test
-    void rejectsTokenForDisabledDatabaseAccount() throws ServletException, IOException {
+    void letsRequestsForDisabledDatabaseAccountContinueWithoutAuthentication()
+            throws ServletException, IOException {
         UserDetails disabledUser = org.springframework.security.core.userdetails.User
                 .withUsername("disabled")
                 .password("unused")
@@ -99,8 +100,8 @@ class JwtAuthenticationFilterTest {
 
         filter.invoke(request, response, chain);
 
-        assertEquals(401, response.getStatus());
-        verify(chain, never()).doFilter(request, response);
+        assertEquals(200, response.getStatus());
+        verify(chain).doFilter(request, response);
     }
 
     @Test

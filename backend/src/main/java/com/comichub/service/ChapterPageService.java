@@ -30,17 +30,17 @@ public class ChapterPageService {
     private final ChapterService chapterService;
     private final ChapterPageRepository chapterPageRepository;
     private final FileStorageService fileStorageService;
-    private final S3StorageService s3StorageService;
+    private final ChapterImageStorageService chapterImageStorageService;
 
     public ChapterPageService(
             ChapterService chapterService,
             ChapterPageRepository chapterPageRepository,
             FileStorageService fileStorageService,
-            S3StorageService s3StorageService) {
+            ChapterImageStorageService chapterImageStorageService) {
         this.chapterService = chapterService;
         this.chapterPageRepository = chapterPageRepository;
         this.fileStorageService = fileStorageService;
-        this.s3StorageService = s3StorageService;
+        this.chapterImageStorageService = chapterImageStorageService;
     }
 
     public List<ChapterPageResponse> getPages(Long chapterId) {
@@ -71,10 +71,10 @@ public class ChapterPageService {
         for (int index = 0; index < files.size(); index++) {
             FileStorageService.ValidatedImage image =
                     fileStorageService.validate(files.get(index));
-            String objectKey = s3StorageService.createChapterPageKey(
+            String objectKey = chapterImageStorageService.createPageKey(
                     chapter.getComic().getId(), chapter.getId(), image.extension());
             uploadedKeys.add(objectKey);
-            s3StorageService.upload(objectKey, image);
+            chapterImageStorageService.upload(objectKey, image);
 
             ChapterPage page = new ChapterPage();
             page.setChapter(chapter);
@@ -116,10 +116,10 @@ public class ChapterPageService {
         return orderedPages.stream().map(this::toResponse).toList();
     }
 
-    public String getImageUrl(Long pageId) {
+    public ChapterImageDelivery getImageDelivery(Long pageId) {
         ChapterPage page = findPage(pageId);
         chapterService.getAccessibleChapter(page.getChapter().getId());
-        return s3StorageService.createPresignedGetUrl(page.getImageUrl());
+        return chapterImageStorageService.getImage(page.getImageUrl());
     }
 
     @Transactional
@@ -203,7 +203,7 @@ public class ChapterPageService {
 
     private void deleteFileAndLogFailure(String objectKey) {
         try {
-            s3StorageService.delete(objectKey);
+            chapterImageStorageService.delete(objectKey);
         } catch (RuntimeException exception) {
             LOGGER.error(
                     "Xóa S3 object thất bại sau transaction; dùng Object Key này để retry thủ công: {}",
