@@ -4995,3 +4995,64 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.password-reset-page {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 32px 20px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(120, 45, 50, 0.32), transparent 42%),
+    #101114;
+}
+
+.password-reset-page .auth-card {
+  width: min(100%, 520px);
+  padding: clamp(32px, 5vw, 48px);
+  border-color: #2b2d35;
+  border-radius: 16px;
+  background: #1b1d22;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+}
+
+.password-reset-page .auth-card h1 {
+  margin-bottom: 24px;
+  font-size: clamp(24px, 3vw, 30px);
+}
+
+.password-reset-page .auth-form {
+  gap: 18px;
+}
+
+.password-reset-page .auth-form label {
+  gap: 10px;
+  font-size: 13px;
+}
+
+.password-reset-page .auth-form input {
+  min-height: 50px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+.password-reset-page .auth-form .button-full {
+  min-height: 52px;
+  font-size: 14px;
+}
+
+.password-reset-page .auth-switch {
+  margin-top: 24px;
+  padding-top: 18px;
+  text-align: center;
+  font-size: 12px;
+}
+
+@media (max-width: 520px) {
+  .password-reset-page {
+    padding: 24px 16px;
+  }
+
+  .password-reset-page .auth-card {
+    padding: 28px 22px;
+  }
+}
