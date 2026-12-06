@@ -39,56 +39,58 @@ export function PasswordResetPage() {
   }
 
   return (
-    <main className="auth-card">
-      <h1>{token ? 'Đặt lại mật khẩu' : 'Quên mật khẩu?'}</h1>
-      {message ? (
-        <p className="form-success" role="status">{message}</p>
-      ) : (
-        <form className="auth-form" onSubmit={(event) => void submit(event)}>
-          {token ? (
-            <>
+    <main className="auth-page password-reset-page">
+      <section className="auth-card">
+        <h1>{token ? 'Đặt lại mật khẩu' : 'Quên mật khẩu?'}</h1>
+        {message ? (
+          <p className="form-success" role="status">{message}</p>
+        ) : (
+          <form className="auth-form" onSubmit={(event) => void submit(event)}>
+            {token ? (
+              <>
+                <label>
+                  Mật khẩu mới
+                  <input
+                    autoComplete="new-password"
+                    maxLength={72}
+                    minLength={8}
+                    onChange={(event) => setPassword(event.target.value)}
+                    required
+                    type="password"
+                    value={password}
+                  />
+                </label>
+                <label>
+                  Nhập lại mật khẩu mới
+                  <input
+                    autoComplete="new-password"
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    required
+                    type="password"
+                    value={confirmPassword}
+                  />
+                </label>
+              </>
+            ) : (
               <label>
-                Mật khẩu mới
+                Email tài khoản
                 <input
-                  autoComplete="new-password"
-                  maxLength={72}
-                  minLength={8}
-                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete="email"
+                  onChange={(event) => setEmail(event.target.value)}
                   required
-                  type="password"
-                  value={password}
+                  type="email"
+                  value={email}
                 />
               </label>
-              <label>
-                Nhập lại mật khẩu mới
-                <input
-                  autoComplete="new-password"
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  required
-                  type="password"
-                  value={confirmPassword}
-                />
-              </label>
-            </>
-          ) : (
-            <label>
-              Email tài khoản
-              <input
-                autoComplete="email"
-                onChange={(event) => setEmail(event.target.value)}
-                required
-                type="email"
-                value={email}
-              />
-            </label>
-          )}
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <button className="button button-primary button-full" disabled={busy} type="submit">
-            {busy ? 'Đang xử lý...' : token ? 'Cập nhật mật khẩu' : 'Gửi liên kết đặt lại'}
-          </button>
-        </form>
-      )}
-      <p className="auth-switch"><Link to="/login">Quay lại đăng nhập</Link></p>
+            )}
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <button className="button button-primary button-full" disabled={busy} type="submit">
+              {busy ? 'Đang xử lý...' : token ? 'Cập nhật mật khẩu' : 'Gửi liên kết đặt lại'}
+            </button>
+          </form>
+        )}
+        <p className="auth-switch"><Link to="/login">Quay lại đăng nhập</Link></p>
+      </section>
     </main>
   )
 }
