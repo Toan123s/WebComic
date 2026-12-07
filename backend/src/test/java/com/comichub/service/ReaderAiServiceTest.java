@@ -3,6 +3,8 @@ package com.comichub.service;
 import com.comichub.dto.ai.ReaderAiChatRequest;
 import com.comichub.dto.ai.ReaderAiChatResponse;
 import com.comichub.dto.ai.ReaderAiModelResponse;
+import com.comichub.dto.anilist.AniListMediaResponse;
+import com.comichub.dto.anilist.AniListSearchResponse;
 import com.comichub.dto.comic.ComicSummaryResponse;
 import com.comichub.entity.Category;
 import com.comichub.entity.Comic;
@@ -35,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -279,6 +282,108 @@ class ReaderAiServiceTest {
         assertTrue(exception.getReason().contains("Nhà cung cấp ComicHub AI"));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void genreQueryUsesAniListWhenLocalCategoriesAreEmpty() {
+        ObjectProvider<AniListService> aniListProvider = mock(ObjectProvider.class);
+        AniListService aniListService = mock(AniListService.class);
+        when(aniListProvider.getIfAvailable()).thenReturn(aniListService);
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of());
+
+        AniListMediaResponse romancePick = aniListMedia(30002L, "Kimi ni Todoke", "Romance");
+        when(aniListService.search(null, "Romance", null, "SCORE_DESC", 1, 5))
+                .thenReturn(new AniListSearchResponse(List.of(romancePick), 1, false, 1));
+
+        ReaderAiService serviceWithAniList = new ReaderAiService(
+                comicRepository,
+                categoryRepository,
+                comicCategoryRepository,
+                comicMapper,
+                chatClientBuilderProvider,
+                aniListProvider,
+                true,
+                15);
+
+        ReaderAiChatResponse response = serviceWithAniList.chat(
+                new ReaderAiChatRequest("tim cho toi truyen tinh cam hay nhat", List.of()));
+
+        assertEquals(List.of(), response.recommendations());
+        assertEquals(1, response.aniListRecommendations().size());
+        assertEquals(30002L, response.aniListRecommendations().get(0).id());
+        assertTrue(response.reply().contains("Ngôn tình / Lãng mạn"));
+        assertTrue(response.reply().contains("đánh giá cao nhất"));
+        verifyNoInteractions(comicRepository, chatClientBuilderProvider);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void discoveryRequestUsesAniListWhenLocalCatalogIsEmpty() {
+        ObjectProvider<AniListService> aniListProvider = mock(ObjectProvider.class);
+        AniListService aniListService = mock(AniListService.class);
+        when(aniListProvider.getIfAvailable()).thenReturn(aniListService);
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of());
+        when(comicRepository.findByModerationStatusAndIsDeletedFalse(
+                eq("PUBLISHED"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        AniListMediaResponse trendingPick = aniListMedia(105398L, "Solo Leveling", "Action");
+        when(aniListService.search(isNull(), isNull(), isNull(), eq("TRENDING_DESC"), eq(1), eq(5)))
+                .thenReturn(new AniListSearchResponse(List.of(trendingPick), 1, false, 1));
+
+        ReaderAiService serviceWithAniList = new ReaderAiService(
+                comicRepository,
+                categoryRepository,
+                comicCategoryRepository,
+                comicMapper,
+                chatClientBuilderProvider,
+                aniListProvider,
+                true,
+                15);
+
+        ReaderAiChatResponse response = serviceWithAniList.chat(
+                new ReaderAiChatRequest("Gợi ý truyện nổi bật", List.of()));
+
+        assertEquals(List.of(), response.recommendations());
+        assertEquals(1, response.aniListRecommendations().size());
+        assertEquals(105398L, response.aniListRecommendations().get(0).id());
+        verifyNoInteractions(chatClientBuilderProvider);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void reviewRequestTargetsSpecificAniListTitleInsteadOfTrendingFallback() {
+        ObjectProvider<AniListService> aniListProvider = mock(ObjectProvider.class);
+        AniListService aniListService = mock(AniListService.class);
+        when(aniListProvider.getIfAvailable()).thenReturn(aniListService);
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of());
+        when(comicRepository.searchPublished(
+                eq("PUBLISHED"), eq("shinreijutsu"), isNull(), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        AniListMediaResponse shinreijutsu = aniListMedia(199249L, "Shinreijutsu", "Romance");
+        when(aniListService.search("shinreijutsu", null, null, "SEARCH_MATCH", 1, 3))
+                .thenReturn(new AniListSearchResponse(List.of(shinreijutsu), 1, false, 1));
+
+        ReaderAiService serviceWithAniList = new ReaderAiService(
+                comicRepository,
+                categoryRepository,
+                comicCategoryRepository,
+                comicMapper,
+                chatClientBuilderProvider,
+                aniListProvider,
+                true,
+                15);
+
+        ReaderAiChatResponse response = serviceWithAniList.chat(
+                new ReaderAiChatRequest("Review bo Shinreijutsu", List.of()));
+
+        assertEquals(List.of(), response.recommendations());
+        assertEquals(1, response.aniListRecommendations().size());
+        assertEquals(199249L, response.aniListRecommendations().get(0).id());
+        assertTrue(response.reply().contains("Shinreijutsu"));
+        assertTrue(response.reply().contains("Ngôn tình / Lãng mạn"));
+    }
+
     private Comic comic(Long id) {
         Comic comic = new Comic();
         comic.setId(id);
@@ -286,6 +391,23 @@ class ReaderAiServiceTest {
         author.setDisplayName("Author");
         comic.setAuthor(author);
         return comic;
+    }
+
+    private AniListMediaResponse aniListMedia(Long id, String title, String genre) {
+        return new AniListMediaResponse(
+                id,
+                title,
+                null,
+                "https://example.com/cover.jpg",
+                "Description",
+                List.of("Author"),
+                List.of(genre),
+                "RELEASING",
+                2024,
+                "https://anilist.co/manga/" + id,
+                88,
+                50000,
+                1700000000L);
     }
 
     private ComicSummaryResponse summary(Long id) {

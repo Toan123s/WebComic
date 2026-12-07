@@ -7,16 +7,20 @@ import { chapterApi } from '../../services/api/chapterApi'
 import { creatorAiApi } from '../../services/api/creatorAiApi'
 import { creatorApi } from '../../services/api/creatorApi'
 import { readerAiApi } from '../../services/api/readerAiApi'
+import { ReaderAiBotIcon } from './ReaderAiBotIcon'
+import type { AniListMedia } from '../../types/anilist'
 import type { Chapter } from '../../types/chapter'
 import type { ComicSummary } from '../../types/comic'
 import type {
   ReaderAiConversation,
   ReaderAiMessage,
 } from '../../types/reader-ai'
+import { formatAniListScore } from '../../utils/wakaCatalog'
 import './ReaderAiChat.css'
 
 interface ChatEntry extends ReaderAiMessage {
   recommendations?: ComicSummary[]
+  aniListRecommendations?: AniListMedia[]
 }
 
 const catalogSuggestions = [
@@ -156,10 +160,16 @@ export function ReaderAiChat({
     readerAiApi.getMessages(conversationId)
       .then((items) => {
         if (!active) return
-        setMessages(items.map(({ role, content, recommendations }) => ({
+        setMessages(items.map(({
           role,
           content,
           recommendations,
+          aniListRecommendations,
+        }) => ({
+          role,
+          content,
+          recommendations,
+          aniListRecommendations,
         })))
       })
       .catch((requestError: unknown) => {
@@ -208,6 +218,7 @@ export function ReaderAiChat({
           role: 'ASSISTANT',
           content: response.reply,
           recommendations: response.recommendations,
+          aniListRecommendations: response.aniListRecommendations,
         },
       ])
     } catch (requestError) {
@@ -303,15 +314,64 @@ export function ReaderAiChat({
           </div>
         </div>
       ) : (
-        <div className="reader-ai-header">
-          <div className="side-card-heading">
-            <span className="side-card-icon" aria-hidden="true">✦</span>
-            <div>
-              <strong>ComicHub AI</strong>
-              <small>Trợ lý gợi ý truyện thông minh</small>
+        <div className={`reader-ai-header ${variant === 'popup' ? 'reader-ai-header--popup' : ''}`}>
+          {variant === 'popup' ? (
+            <div className="reader-ai-popup-brand">
+              <ReaderAiBotIcon />
+              <div>
+                <strong>Trợ lý ComicHub AI</strong>
+              </div>
             </div>
-          </div>
-          {onClose && (
+          ) : (
+            <div className="side-card-heading">
+              <span className="side-card-icon" aria-hidden="true">✦</span>
+              <div>
+                <strong>ComicHub AI</strong>
+                <small>Trợ lý gợi ý truyện thông minh</small>
+              </div>
+            </div>
+          )}
+          {variant === 'popup' && (
+            <div className="reader-ai-header-actions">
+              <button
+                aria-label="Bắt đầu cuộc trò chuyện mới"
+                className="reader-ai-header-action"
+                disabled={sending || !isAuthenticated || !isHistoryReady}
+                onClick={startNewConversation}
+                title="Cuộc trò chuyện mới"
+                type="button"
+              >
+                <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+                  <path
+                    d="M20 11a8 8 0 1 0 1.4 4.7M20 4v7h-7"
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="1.8"
+                  />
+                </svg>
+              </button>
+              {onClose && (
+                <button
+                  aria-label="Thu gọn Trợ lý ComicHub AI"
+                  className="reader-ai-close reader-ai-close--popup"
+                  onClick={onClose}
+                  type="button"
+                >
+                  <svg aria-hidden="true" fill="none" viewBox="0 0 24 24">
+                    <path
+                      d="m6 9 6 6 6-6"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                    />
+                  </svg>
+                </button>
+              )}
+            </div>
+          )}
+          {variant !== 'popup' && onClose && (
             <button
               aria-label="Đóng Trợ lý ComicHub AI"
               className="reader-ai-close"
@@ -325,11 +385,29 @@ export function ReaderAiChat({
       )}
       {!isAuthenticated ? (
         <div className={isCreatorMode ? 'creator-ai-login' : 'reader-ai-login'}>
+          {variant === 'popup' && <ReaderAiBotIcon className="reader-ai-bot-icon--welcome" />}
+          {variant === 'popup' && <h2 className="reader-ai-popup-greeting">Xin chào!</h2>}
           <p>
             {isCreatorMode
               ? 'Đăng nhập tài khoản Creator để review mô tả và nội dung truyện của bạn.'
-              : 'Đăng nhập để trò chuyện và nhận gợi ý truyện phù hợp gu đọc của bạn.'}
+              : variant === 'popup'
+                ? 'Mình có thể giúp bạn khám phá những bộ truyện hợp gu. Chọn gợi ý bên dưới để bắt đầu.'
+                : 'Đăng nhập để trò chuyện và nhận gợi ý truyện phù hợp gu đọc của bạn.'}
           </p>
+          {variant === 'popup' && (
+            <div aria-label="Gợi ý câu hỏi" className="reader-ai-quick-prompts">
+              {QUICK_PROMPTS.map((prompt) => (
+                <button
+                  className="reader-ai-quick-chip"
+                  key={prompt}
+                  onClick={() => onRequireLogin?.()}
+                  type="button"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          )}
           {onRequireLogin ? (
             <button
               className="button button-primary button-full"
@@ -438,9 +516,11 @@ export function ReaderAiChat({
                 </option>
               ))}
             </select>
-            <button disabled={sending || !isHistoryReady} onClick={startNewConversation} type="button">
-              Mới
-            </button>
+            {variant !== 'popup' && (
+              <button disabled={sending || !isHistoryReady} onClick={startNewConversation} type="button">
+                Mới
+              </button>
+            )}
             <button
               disabled={conversationId === null || sending || !isHistoryReady}
               onClick={removeConversation}
@@ -481,9 +561,13 @@ export function ReaderAiChat({
                 </div>
               </>
             ) : (
-              <div className="reader-ai-welcome">
+              <div className={`reader-ai-welcome ${variant === 'popup' ? 'reader-ai-welcome--popup' : ''}`}>
+                {variant === 'popup' && <ReaderAiBotIcon className="reader-ai-bot-icon--welcome" />}
+                {variant === 'popup' && <h2 className="reader-ai-popup-greeting">Xin chào!</h2>}
                 <p className="reader-ai-empty">
-                  Chào bạn! Hãy nhập thể loại, nội dung yêu thích hoặc chọn nhanh bên dưới để AI gợi ý truyện cho bạn.
+                  {variant === 'popup'
+                    ? 'Hãy chọn một gợi ý hoặc cho mình biết bạn muốn đọc thể loại nào.'
+                    : 'Chào bạn! Hãy nhập thể loại, nội dung yêu thích hoặc chọn nhanh bên dưới để AI gợi ý truyện cho bạn.'}
                 </p>
                 <div className="reader-ai-quick-prompts">
                   {QUICK_PROMPTS.map((prompt) => (
@@ -513,6 +597,41 @@ export function ReaderAiChat({
                         </Link>
                       </li>
                     ))}
+                  </ul>
+                )}
+                {entry.aniListRecommendations && entry.aniListRecommendations.length > 0 && (
+                  <ul className="reader-ai-recommendations">
+                    {entry.aniListRecommendations.map((media) => {
+                      const hasScore = media.averageScore !== null && media.averageScore > 0
+                      const scoreText = hasScore ? formatAniListScore(media.averageScore) : ''
+                      const metaParts = [
+                        media.authors[0] || 'AniList',
+                        media.genres.slice(0, 2).join(' · '),
+                        scoreText ? `★ ${scoreText}` : '',
+                      ].filter(Boolean)
+                      return (
+                        <li key={`anilist-${media.id}`}>
+                          <Link
+                            className="reader-ai-recommendation--media"
+                            onClick={onClose}
+                            to={`/anilist/${media.id}`}
+                          >
+                            {media.coverUrl && (
+                              <img
+                                alt={media.title}
+                                className="reader-ai-recommendation-thumb"
+                                loading="lazy"
+                                src={media.coverUrl}
+                              />
+                            )}
+                            <span className="reader-ai-recommendation-meta">
+                              <strong>{media.title}</strong>
+                              <span>{metaParts.join(' • ')}</span>
+                            </span>
+                          </Link>
+                        </li>
+                      )
+                    })}
                   </ul>
                 )}
               </div>
@@ -580,7 +699,9 @@ export function ReaderAiChat({
               ? activeComicId === null
                 ? 'Chế độ tham khảo chỉ tìm trong truyện đã xuất bản. Hội thoại được lưu trong tài khoản của bạn.'
                 : 'Nội dung review chỉ được lấy từ truyện của bạn. Tối đa 8 trang mẫu được gửi tới nhà cung cấp AI đã cấu hình.'
-              : 'Lịch sử chat được lưu trong tài khoản của bạn; dùng “Xóa” để xóa cuộc trò chuyện.'}
+              : variant === 'popup'
+                ? 'Lịch sử chat được lưu trong tài khoản. Gợi ý AI có thể chưa chính xác; hãy kiểm tra lại thông tin.'
+                : 'Lịch sử chat được lưu trong tài khoản của bạn; dùng “Xóa” để xóa cuộc trò chuyện.'}
           </small>
         </>
       )}

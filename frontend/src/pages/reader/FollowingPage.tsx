@@ -8,7 +8,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { followApi } from '../../services/api/followApi'
 import { getApiErrorMessage } from '../../services/api/apiClient'
 import type { FollowPage } from '../../types/social'
-import { formatDate } from '../../utils/media'
+import { DEFAULT_AVATAR_URL, formatDate } from '../../utils/media'
 import './FollowingPage.css'
 
 const PAGE_SIZE = 20
@@ -112,7 +112,7 @@ export function FollowingPage() {
                 <CoverImage className="following-card__image" src={item.targetImageUrl} title={item.targetName} />
               ) : (
                 <span aria-hidden="true" className="following-card__avatar">
-                  {item.targetName.slice(0, 1).toUpperCase()}
+                  <img alt="" src={DEFAULT_AVATAR_URL} />
                 </span>
               )}
               <div className="following-card__content">

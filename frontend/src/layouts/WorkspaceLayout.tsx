@@ -4,6 +4,7 @@ import { useAuth } from '../hooks/useAuth'
 import { getApiErrorMessage } from '../services/api/apiClient'
 import { subscriptionApi } from '../services/api/subscriptionApi'
 import type { SubscriptionOverview } from '../types/subscription'
+import { DEFAULT_AVATAR_URL, resolveMediaUrl } from '../utils/media'
 import './WorkspaceLayout.css'
 
 type WorkspaceKind = 'creator' | 'admin'
@@ -125,7 +126,11 @@ export function WorkspaceLayout({ kind }: { kind: WorkspaceKind }) {
           )}
           <div className="workspace-account">
             <span className="workspace-avatar" aria-hidden="true">
-              {(session?.displayName || session?.username || '?').slice(0, 1).toUpperCase()}
+              <img
+                alt=""
+                onError={(event) => { event.currentTarget.hidden = true }}
+                src={resolveMediaUrl(session?.avatarUrl) ?? DEFAULT_AVATAR_URL}
+              />
             </span>
             <span className="workspace-account-details">
               <span className="workspace-account-name">{session?.displayName || session?.username || 'Tài khoản'}</span>

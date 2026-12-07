@@ -1,5 +1,7 @@
 import { apiClient } from '../services/api/apiClient'
 
+export const DEFAULT_AVATAR_URL = '/comichub-default-avatar.png'
+
 export function resolveMediaUrl(path: string | null | undefined): string | null {
   if (!path) return null
   if (/^(https?:|data:|blob:)/i.test(path)) return path

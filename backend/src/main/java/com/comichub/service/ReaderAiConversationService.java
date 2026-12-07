@@ -6,6 +6,7 @@ import com.comichub.dto.ai.CreatorAiChatRequest;
 import com.comichub.dto.ai.ReaderAiConversationMessageResponse;
 import com.comichub.dto.ai.ReaderAiConversationResponse;
 import com.comichub.dto.ai.ReaderAiMessage;
+import com.comichub.dto.anilist.AniListMediaResponse;
 import com.comichub.dto.comic.ComicSummaryResponse;
 import com.comichub.entity.Comic;
 import com.comichub.entity.ReaderAiChatMessage;
@@ -16,6 +17,8 @@ import com.comichub.repository.ComicRepository;
 import com.comichub.repository.ReaderAiChatMessageRepository;
 import com.comichub.repository.ReaderAiConversationRepository;
 import com.comichub.repository.UserRepository;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -35,6 +38,7 @@ public class ReaderAiConversationService {
 
     private static final String USER_ROLE = "USER";
     private static final String ASSISTANT_ROLE = "ASSISTANT";
+    private static final String ANILIST_ID_PREFIX = "a:";
     private static final int MEMORY_WINDOW_SIZE = 8;
     private static final int TITLE_MAX_LENGTH = 120;
 
@@ -45,6 +49,7 @@ public class ReaderAiConversationService {
     private final ComicMapper comicMapper;
     private final ReaderAiService readerAiService;
     private final CreatorAiService creatorAiService;
+    private final ObjectProvider<AniListService> aniListServiceProvider;
 
     public ReaderAiConversationService(
             UserRepository userRepository,
@@ -54,6 +59,27 @@ public class ReaderAiConversationService {
             ComicMapper comicMapper,
             ReaderAiService readerAiService,
             CreatorAiService creatorAiService) {
+        this(
+                userRepository,
+                conversationRepository,
+                messageRepository,
+                comicRepository,
+                comicMapper,
+                readerAiService,
+                creatorAiService,
+                null);
+    }
+
+    @Autowired
+    public ReaderAiConversationService(
+            UserRepository userRepository,
+            ReaderAiConversationRepository conversationRepository,
+            ReaderAiChatMessageRepository messageRepository,
+            ComicRepository comicRepository,
+            ComicMapper comicMapper,
+            ReaderAiService readerAiService,
+            CreatorAiService creatorAiService,
+            ObjectProvider<AniListService> aniListServiceProvider) {
         this.userRepository = userRepository;
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
@@ -61,6 +87,7 @@ public class ReaderAiConversationService {
         this.comicMapper = comicMapper;
         this.readerAiService = readerAiService;
         this.creatorAiService = creatorAiService;
+        this.aniListServiceProvider = aniListServiceProvider;
     }
 
     @Transactional(readOnly = true)
@@ -154,11 +181,7 @@ public class ReaderAiConversationService {
             assistantMessage.setConversation(conversation);
             assistantMessage.setRole(ASSISTANT_ROLE);
             assistantMessage.setContent(response.reply());
-            assistantMessage.setRecommendedComicIds(response.recommendations().stream()
-                    .map(ComicSummaryResponse::id)
-                    .filter(Objects::nonNull)
-                    .map(String::valueOf)
-                    .collect(Collectors.joining(",")));
+            assistantMessage.setRecommendedComicIds(encodeRecommendedIds(response));
             assistantMessage.setCreatedAt(responseTime);
             messageRepository.save(assistantMessage);
 
@@ -167,7 +190,8 @@ public class ReaderAiConversationService {
             return new ReaderAiChatResponse(
                     conversation.getId(),
                     response.reply(),
-                    response.recommendations());
+                    response.recommendations(),
+                    response.aniListRecommendations());
         } catch (RuntimeException exception) {
             messageRepository.deleteById(userMessage.getId());
             if (createdForRequest) {
@@ -191,21 +215,46 @@ public class ReaderAiConversationService {
         return history;
     }
 
+    private String encodeRecommendedIds(ReaderAiChatResponse response) {
+        List<String> encoded = new ArrayList<>();
+        if (response.recommendations() != null) {
+            response.recommendations().stream()
+                    .map(ComicSummaryResponse::id)
+                    .filter(Objects::nonNull)
+                    .map(String::valueOf)
+                    .forEach(encoded::add);
+        }
+        if (response.aniListRecommendations() != null) {
+            response.aniListRecommendations().stream()
+                    .map(AniListMediaResponse::id)
+                    .filter(Objects::nonNull)
+                    .map(id -> ANILIST_ID_PREFIX + id)
+                    .forEach(encoded::add);
+        }
+        return String.join(",", encoded);
+    }
+
     private ReaderAiConversationMessageResponse toMessageResponse(ReaderAiChatMessage message) {
+        String storedIds = message.getRecommendedComicIds();
         return new ReaderAiConversationMessageResponse(
                 message.getId(),
                 message.getRole(),
                 message.getContent(),
                 message.getCreatedAt(),
-                resolveRecommendations(message.getRecommendedComicIds()));
+                resolveRecommendations(storedIds),
+                resolveAniListRecommendations(storedIds));
     }
 
     private List<ComicSummaryResponse> resolveRecommendations(String storedIds) {
         if (storedIds == null || storedIds.isBlank()) return List.of();
         List<Long> ids = new ArrayList<>();
-        for (String id : storedIds.split(",")) {
+        for (String rawToken : storedIds.split(",")) {
+            String token = rawToken.trim();
+            if (token.isEmpty() || token.startsWith(ANILIST_ID_PREFIX)) {
+                continue;
+            }
             try {
-                ids.add(Long.parseLong(id));
+                ids.add(Long.parseLong(token));
             } catch (NumberFormatException ignored) {
                 // Ignore malformed stored recommendation IDs.
             }
@@ -225,6 +274,33 @@ public class ReaderAiConversationService {
                 .filter(Objects::nonNull)
                 .map(comicMapper::toSummaryResponse)
                 .toList();
+    }
+
+    private List<AniListMediaResponse> resolveAniListRecommendations(String storedIds) {
+        if (storedIds == null || storedIds.isBlank() || aniListServiceProvider == null) {
+            return List.of();
+        }
+        AniListService aniListService = aniListServiceProvider.getIfAvailable();
+        if (aniListService == null) {
+            return List.of();
+        }
+        List<AniListMediaResponse> items = new ArrayList<>();
+        for (String rawToken : storedIds.split(",")) {
+            String token = rawToken.trim();
+            if (!token.startsWith(ANILIST_ID_PREFIX)) {
+                continue;
+            }
+            try {
+                long mediaId = Long.parseLong(token.substring(ANILIST_ID_PREFIX.length()));
+                AniListMediaResponse media = aniListService.getById(mediaId);
+                if (media != null) {
+                    items.add(media);
+                }
+            } catch (RuntimeException ignored) {
+                // Ignore unavailable or malformed stored AniList recommendation IDs.
+            }
+        }
+        return items;
     }
 
     private ReaderAiConversationResponse toConversationResponse(

@@ -8,7 +8,7 @@ import { getApiErrorMessage } from '../../services/api/apiClient'
 import { readingHistoryApi } from '../../services/api/readingHistoryApi'
 import { userApi } from '../../services/api/userApi'
 import type { UserProfile } from '../../types/auth'
-import { formatDate, resolveMediaUrl } from '../../utils/media'
+import { DEFAULT_AVATAR_URL, formatDate, resolveMediaUrl } from '../../utils/media'
 
 export function ReaderProfilePage() {
   const { session, changePassword, updateAvatarUrl, updateDisplayName } = useAuth()
@@ -158,13 +158,11 @@ export function ReaderProfilePage() {
     <main className="reader-content profile-page">
       <div className="profile-header-card">
         <div className="profile-avatar">
-          {avatarUrl && (
-            <img
-              alt=""
-              onError={(event) => { event.currentTarget.hidden = true }}
-              src={resolveMediaUrl(avatarUrl) ?? undefined}
-            />
-          )}
+          <img
+            alt=""
+            onError={(event) => { event.currentTarget.hidden = true }}
+            src={resolveMediaUrl(avatarUrl) ?? DEFAULT_AVATAR_URL}
+          />
           <span>{(displayName || profile.username).slice(0, 1).toUpperCase()}</span>
         </div>
         <div className="profile-header-copy">

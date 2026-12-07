@@ -3,9 +3,10 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useAuth } from '../hooks/useAuth'
 import { getApiErrorMessage } from '../services/api/apiClient'
 import { NotificationMenu } from '../components/reader/NotificationMenu'
+import { ReaderAiBotIcon } from '../components/reader/ReaderAiBotIcon'
 import { ReaderAiChat } from '../components/reader/ReaderAiChat'
 import { SubscriptionNotice } from '../components/reader/SubscriptionNotice'
-import { resolveMediaUrl } from '../utils/media'
+import { DEFAULT_AVATAR_URL, resolveMediaUrl } from '../utils/media'
 import { LoginPage } from '../pages/auth/LoginPage'
 import { RegisterPage } from '../pages/auth/RegisterPage'
 
@@ -115,15 +116,11 @@ export function ReaderLayout() {
                 <>
                   <Link aria-label="Hồ sơ cá nhân" className="account-link" to="/reader/profile">
                     <span className="avatar-bubble">
-                      {session.avatarUrl ? (
-                        <img
-                          alt=""
-                          onError={(event) => { event.currentTarget.hidden = true }}
-                          src={resolveMediaUrl(session.avatarUrl) ?? undefined}
-                        />
-                      ) : (
-                        (session.displayName || session.username).slice(0, 1).toUpperCase()
-                      )}
+                      <img
+                        alt=""
+                        onError={(event) => { event.currentTarget.hidden = true }}
+                        src={resolveMediaUrl(session.avatarUrl) ?? DEFAULT_AVATAR_URL}
+                      />
                     </span>
                     <span className="account-name">{session.displayName || session.username}</span>
                   </Link>
@@ -240,8 +237,8 @@ export function ReaderLayout() {
             onClick={() => setAiOpen((open) => !open)}
             type="button"
           >
-            <span aria-hidden="true" className="waka-floating-ai-icon">✦</span>
-            <span>{aiOpen ? 'Đóng AI' : 'Hỗ trợ AI'}</span>
+            <ReaderAiBotIcon className="reader-ai-bot-icon--button" />
+            <span>{aiOpen ? 'Thu gọn' : 'Hỗ trợ'}</span>
           </button>
         </div>
       )}

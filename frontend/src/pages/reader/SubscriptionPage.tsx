@@ -45,6 +45,7 @@ export function SubscriptionPage({ planCode }: { planCode: SubscriptionPlan['cod
   } | null>(null)
   const [error, setError] = useState('')
   const preferredPlan = searchParams.get('plan')
+  const isCreatorPlan = planCode === 'CREATOR'
   const planPath = planCode === 'CREATOR' ? '/creator/plans' : '/plans'
   const hasPendingPayments = paymentHistory.some((order) => order.status === 'PENDING')
   const hasPendingOrder = (code: PaymentOrderStatus['planCode']) =>
@@ -141,120 +142,265 @@ export function SubscriptionPage({ planCode }: { planCode: SubscriptionPlan['cod
   }
 
   return (
-    <main className="subscription-page">
-      <header className="subscription-page__header">
-        <p className="subscription-page__eyebrow">
-          {planCode === 'CREATOR' ? 'CREATOR MEMBERSHIP' : 'READER MEMBERSHIP'}
-        </p>
-        <h1>{planCode === 'CREATOR' ? 'Gói Creator' : 'Gói dành cho độc giả'}</h1>
-        <p>
-          {planCode === 'CREATOR'
-            ? 'Quản lý tác phẩm và sử dụng công cụ sáng tác trong Creator Studio.'
-            : 'Đọc truyện vẫn miễn phí. Gói này mở quyền sử dụng ComicHub AI.'}
-        </p>
-      </header>
+    <main className={`subscription-page${isCreatorPlan ? ' subscription-page--creator' : ''}`}>
+      {isCreatorPlan && (
+        <section className="creator-hero">
+          <div className="creator-hero__copy">
+            <p className="creator-hero__eyebrow">
+              <span aria-hidden="true">✦</span> COMICHUB · CREATOR STUDIO
+            </p>
+            <h1>Viết nên thế giới <span>của riêng bạn.</span></h1>
+            <p className="creator-hero__lead">
+              Quản lý truyện, cập nhật chương và phát triển ý tưởng với bộ công cụ dành riêng cho tác giả.
+            </p>
+            <div className="creator-hero__actions">
+              <a className="creator-hero__primary" href="#creator-plan">
+                Khám phá gói Creator <span aria-hidden="true">→</span>
+              </a>
+              <a className="creator-hero__secondary" href="#creator-journey">
+                Cách bắt đầu <span aria-hidden="true">⌄</span>
+              </a>
+            </div>
+            <div className="creator-hero__tags" aria-label="Công cụ dành cho tác giả">
+              <span>Quản lý tác phẩm</span>
+              <span>Chương truyện</span>
+              <span>Creator AI</span>
+            </div>
+          </div>
+          <div aria-hidden="true" className="creator-hero__art">
+            <div className="creator-art__orbit" />
+            <span className="creator-art__spark creator-art__spark--top">✦</span>
+            <span className="creator-art__spark creator-art__spark--side">✧</span>
+            <div className="creator-art__page creator-art__page--back">
+              <span>CHAPTER 01</span>
+            </div>
+            <svg className="creator-art__cover" viewBox="0 0 218 300">
+              <defs>
+                <linearGradient id="creator-cover-bg" x1="0" y1="0" x2="1" y2="1">
+                  <stop stopColor="#22274a" />
+                  <stop offset=".58" stopColor="#32305b" />
+                  <stop offset="1" stopColor="#087c72" />
+                </linearGradient>
+                <linearGradient id="creator-cover-scene" x1="0" y1="0" x2="1" y2="1">
+                  <stop stopColor="#526b9a" />
+                  <stop offset=".58" stopColor="#242844" />
+                  <stop offset="1" stopColor="#db9564" />
+                </linearGradient>
+                <linearGradient id="creator-cover-hill" x1="0" y1="0" x2="1" y2="1">
+                  <stop stopColor="#75c697" />
+                  <stop offset="1" stopColor="#21495b" />
+                </linearGradient>
+              </defs>
+              <rect width="218" height="300" rx="14" fill="url(#creator-cover-bg)" />
+              <rect x=".5" y=".5" width="217" height="299" rx="13.5" fill="none" stroke="#ffffff" strokeOpacity=".24" />
+              <text x="15" y="27" fill="#ffffff" fillOpacity=".76" fontSize="7" fontWeight="700" letterSpacing="1">
+                COMICHUB ORIGINAL
+              </text>
+              <text x="202" y="27" textAnchor="end" fill="#ffffff" fillOpacity=".76" fontSize="7" fontWeight="700">
+                01
+              </text>
+              <rect x="15" y="49" width="188" height="112" rx="9" fill="url(#creator-cover-scene)" />
+              <circle cx="174" cy="72" r="15" fill="#f6d58a" />
+              <path d="M92 159c28-46 60-57 111-45v47H92Z" fill="url(#creator-cover-hill)" />
+              <path d="M15 124c34-25 64-11 93 37H15v-37Z" fill="#88749f" />
+              <path d="M109 157h8l5-25-3-13h-9l-3 13 2 25Z" fill="#171d32" />
+              <ellipse cx="113" cy="158" rx="14" ry="4" fill="#171d32" />
+              <text x="15" y="207" fill="#fff6dd" fontSize="25" fontWeight="800" letterSpacing="-1.2">
+                THẾ GIỚI
+              </text>
+              <text x="15" y="234" fill="#fff6dd" fontSize="25" fontWeight="800" letterSpacing="-1.2">
+                CỦA BẠN
+              </text>
+              <text x="15" y="282" fill="#ffffff" fillOpacity=".66" fontSize="7" fontWeight="700" letterSpacing="1.5">
+                START WITH A STORY
+              </text>
+            </svg>
+            <div className="creator-art__badge">
+              <span aria-hidden="true">✦</span> CREATOR STUDIO
+            </div>
+          </div>
+        </section>
+      )}
 
-      {error && <p className="subscription-page__error" role="alert">{error}</p>}
-      {loading ? (
-        <p className="subscription-page__loading" role="status">Đang tải thông tin gói...</p>
-      ) : (
-        <section
-          aria-label="Các gói thành viên"
-          className="subscription-plans subscription-plans--single"
-        >
-          {plans.filter((plan) => plan.code === planCode).map((plan) => {
-            const active = plan.code === 'CREATOR'
-              ? overview?.creatorAccessActive
-              : overview?.readerAiAccessActive
-            const expiry = plan.code === 'CREATOR'
-              ? overview?.creatorExpiresAt
-              : overview?.readerAiExpiresAt
-            const highlighted = preferredPlan === plan.code
-            return (
-              <article
-                className={`subscription-plan ${highlighted ? 'subscription-plan--highlighted' : ''}`}
-                key={plan.code}
-              >
-                <p className="subscription-plan__eyebrow">
-                  {plan.code === 'CREATOR' ? 'DÀNH CHO NHÀ SÁNG TẠO' : 'DÀNH CHO NGƯỜI ĐỌC'}
-                </p>
-                <h2>{plan.name}</h2>
-                <p className="subscription-plan__description">{plan.description}</p>
-                {active && <p className="subscription-plan__status" role="status">
-                  Đang hoạt động{expiry && ` đến ${formatExpiry(expiry)}`}
-                </p>}
-                <div className="subscription-plan__terms">
-                  {plan.terms.map((term) => {
-                    const option = `${plan.code}-${term.durationMonths}`
-                    const pendingOrder = hasPendingOrder(plan.code)
-                    return (
-                      <div className="subscription-plan__term" key={term.durationMonths}>
-                        <p className="subscription-plan__price">
-                          <strong>
-                            {term.priceVnd > 0
-                              ? `${formatPrice(term.priceVnd)} ₫`
-                              : 'Giá đang cập nhật'}
-                          </strong>
-                          <span> / {term.durationMonths} tháng</span>
-                        </p>
-                        {term.discountAmountVnd > 0 && (
-                          <p className="subscription-plan__savings">
-                            Tiết kiệm {formatPrice(term.discountAmountVnd)} ₫
+      <section
+        className={isCreatorPlan ? 'creator-offer' : undefined}
+        id={isCreatorPlan ? 'creator-plan' : undefined}
+      >
+        <header className="subscription-page__header">
+          <p className="subscription-page__eyebrow">
+            {isCreatorPlan ? 'CREATOR STUDIO MEMBERSHIP' : 'READER MEMBERSHIP'}
+          </p>
+          {isCreatorPlan
+            ? <h2>Chọn gói Creator</h2>
+            : <h1>Gói dành cho độc giả</h1>}
+          <p>
+            {isCreatorPlan
+              ? 'Mở quyền sáng tác, quản lý tác phẩm và sử dụng công cụ Creator AI.'
+              : 'Đọc truyện vẫn miễn phí. Gói này mở quyền sử dụng ComicHub AI.'}
+          </p>
+        </header>
+
+        {error && <p className="subscription-page__error" role="alert">{error}</p>}
+        {loading ? (
+          <p className="subscription-page__loading" role="status">Đang tải thông tin gói...</p>
+        ) : (
+          <section
+            aria-label="Các gói thành viên"
+            className="subscription-plans subscription-plans--single"
+          >
+            {plans.filter((plan) => plan.code === planCode).map((plan) => {
+              const active = plan.code === 'CREATOR'
+                ? overview?.creatorAccessActive
+                : overview?.readerAiAccessActive
+              const expiry = plan.code === 'CREATOR'
+                ? overview?.creatorExpiresAt
+                : overview?.readerAiExpiresAt
+              const highlighted = preferredPlan === plan.code
+              return (
+                <article
+                  className={`subscription-plan ${highlighted ? 'subscription-plan--highlighted' : ''}`}
+                  key={plan.code}
+                >
+                  <p className="subscription-plan__eyebrow">
+                    {plan.code === 'CREATOR' ? 'DÀNH CHO NHÀ SÁNG TẠO' : 'DÀNH CHO NGƯỜI ĐỌC'}
+                  </p>
+                  <h2>{plan.name}</h2>
+                  <p className="subscription-plan__description">{plan.description}</p>
+                  {active && <p className="subscription-plan__status" role="status">
+                    Đang hoạt động{expiry && ` đến ${formatExpiry(expiry)}`}
+                  </p>}
+                  <div className="subscription-plan__terms">
+                    {plan.terms.map((term) => {
+                      const option = `${plan.code}-${term.durationMonths}`
+                      const pendingOrder = hasPendingOrder(plan.code)
+                      return (
+                        <div className="subscription-plan__term" key={term.durationMonths}>
+                          <p className="subscription-plan__price">
+                            <strong>
+                              {term.priceVnd > 0
+                                ? `${formatPrice(term.priceVnd)} ₫`
+                                : 'Giá đang cập nhật'}
+                            </strong>
+                            <span> / {term.durationMonths} tháng</span>
                           </p>
-                        )}
-                        {!isAuthenticated ? (
-                          <>
-                            <Link
+                          {term.discountAmountVnd > 0 && (
+                            <p className="subscription-plan__savings">
+                              Tiết kiệm {formatPrice(term.discountAmountVnd)} ₫
+                            </p>
+                          )}
+                          {!isAuthenticated ? (
+                            <>
+                              <Link
+                                className="subscription-plan__button"
+                                state={{ from: { pathname: planPath, search: `?plan=${plan.code}` } }}
+                                to={plan.code === 'CREATOR' ? '/register/creator' : '/login'}
+                              >
+                                {plan.code === 'CREATOR'
+                                  ? 'Đăng ký Creator'
+                                  : 'Đăng nhập để đăng ký'}
+                              </Link>
+                              {plan.code === 'CREATOR' && (
+                                <p className="subscription-plan__login">
+                                  Đã có tài khoản?{' '}
+                                  <Link
+                                    state={{ from: { pathname: planPath, search: `?plan=${plan.code}` } }}
+                                    to="/login"
+                                  >
+                                    Đăng nhập
+                                  </Link>
+                                </p>
+                              )}
+                            </>
+                          ) : (
+                            <button
                               className="subscription-plan__button"
-                              state={{ from: { pathname: planPath, search: `?plan=${plan.code}` } }}
-                              to={plan.code === 'CREATOR' ? '/register/creator' : '/login'}
+                              disabled={
+                                !term.purchaseEnabled
+                                || checkoutOption !== null
+                                || pendingOrder
+                              }
+                              onClick={() => void startCheckout(plan.code, term.durationMonths)}
+                              type="button"
                             >
-                              {plan.code === 'CREATOR'
-                                ? 'Đăng ký Creator'
-                                : 'Đăng nhập để đăng ký'}
-                            </Link>
-                            {plan.code === 'CREATOR' && (
-                              <p className="subscription-plan__login">
-                                Đã có tài khoản?{' '}
-                                <Link
-                                  state={{ from: { pathname: planPath, search: `?plan=${plan.code}` } }}
-                                  to="/login"
-                                >
-                                  Đăng nhập
-                                </Link>
-                              </p>
-                            )}
-                          </>
-                        ) : (
-                          <button
-                            className="subscription-plan__button"
-                            disabled={
-                              !term.purchaseEnabled
-                              || checkoutOption !== null
-                              || pendingOrder
-                            }
-                            onClick={() => void startCheckout(plan.code, term.durationMonths)}
-                            type="button"
-                          >
-                            {checkoutOption === option
-                              ? 'Đang chuyển đến VNPay...'
-                              : pendingOrder
-                                ? 'Đang chờ xác nhận giao dịch'
-                              : !term.purchaseEnabled
-                                ? 'Chưa mở đăng ký'
-                                : active
-                                  ? `Gia hạn thêm ${term.durationMonths} tháng`
-                                  : `Đăng ký ${term.durationMonths} tháng`}
-                          </button>
-                        )}
-                      </div>
-                    )
-                  })}
+                              {checkoutOption === option
+                                ? 'Đang chuyển đến VNPay...'
+                                : pendingOrder
+                                  ? 'Đang chờ xác nhận giao dịch'
+                                  : !term.purchaseEnabled
+                                    ? 'Chưa mở đăng ký'
+                                    : active
+                                      ? `Gia hạn thêm ${term.durationMonths} tháng`
+                                      : `Đăng ký ${term.durationMonths} tháng`}
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </article>
+              )
+            })}
+          </section>
+        )}
+      </section>
+
+      {isCreatorPlan && (
+        <>
+          <section aria-labelledby="creator-benefits-heading" className="creator-benefits">
+            <div className="creator-section-heading">
+              <p>KHÔNG GIAN CỦA BẠN · CÔNG CỤ CỦA BẠN</p>
+              <h2 id="creator-benefits-heading">Tập trung vào điều bạn muốn kể</h2>
+              <span>Những công cụ cần thiết cho từng bước làm truyện, tập trung trong Creator Studio.</span>
+            </div>
+            <div className="creator-benefits__grid">
+              <article className="creator-benefit">
+                <span className="creator-benefit__number">01</span>
+                <h3>Quản lý tác phẩm</h3>
+                <p>Tạo truyện, cập nhật thông tin và sắp xếp thư viện sáng tác của bạn.</p>
+              </article>
+              <article className="creator-benefit">
+                <span className="creator-benefit__number">02</span>
+                <h3>Điều phối chương</h3>
+                <p>Soạn thảo và quản lý các chương để hành trình ra mắt truyện liền mạch hơn.</p>
+              </article>
+              <article className="creator-benefit">
+                <span className="creator-benefit__number">03</span>
+                <h3>Trợ lực từ Creator AI</h3>
+                <p>Rà soát mô tả hoặc chương và tìm thêm tác phẩm tham khảo ngay trong Studio.</p>
+              </article>
+            </div>
+          </section>
+
+          <section aria-labelledby="creator-journey-heading" className="creator-journey" id="creator-journey">
+            <div className="creator-section-heading">
+              <p>BA BƯỚC ĐỂ BẮT ĐẦU</p>
+              <h2 id="creator-journey-heading">Từ tài khoản đến trang truyện đầu tiên</h2>
+            </div>
+            <div className="creator-journey__steps">
+              <article>
+                <span>01</span>
+                <div>
+                  <h3>Đăng ký tác giả</h3>
+                  <p>Tạo tài khoản dành cho người sáng tác trên ComicHub.</p>
                 </div>
               </article>
-            )
-          })}
-        </section>
+              <article>
+                <span>02</span>
+                <div>
+                  <h3>Kích hoạt gói Creator</h3>
+                  <p>Chọn kỳ hạn phù hợp để mở các công cụ sáng tác.</p>
+                </div>
+              </article>
+              <article>
+                <span>03</span>
+                <div>
+                  <h3>Bắt đầu trong Studio</h3>
+                  <p>Tạo tác phẩm, quản lý chương và phát triển câu chuyện của bạn.</p>
+                </div>
+              </article>
+            </div>
+          </section>
+        </>
       )}
       {!loading && isAuthenticated && (
         <section aria-labelledby="payment-history-heading" className="payment-history">
