@@ -24,9 +24,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => subscribeToSession(() => setSession(readSession())), [])
 
-  const login = useCallback(async (request: LoginRequest) => {
+  const login = useCallback(async (request: LoginRequest, rememberLogin: boolean) => {
     const newSession = await authApi.login(request)
-    writeSession(newSession)
+    writeSession(newSession, rememberLogin)
     return newSession
   }, [])
 

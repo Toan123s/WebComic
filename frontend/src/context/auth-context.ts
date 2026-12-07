@@ -9,7 +9,7 @@ import type {
 export interface AuthContextValue {
   session: AuthSession | null
   isAuthenticated: boolean
-  login: (request: LoginRequest) => Promise<AuthSession>
+  login: (request: LoginRequest, rememberLogin: boolean) => Promise<AuthSession>
   changePassword: (request: ChangePasswordRequest) => Promise<AuthSession>
   register: (request: RegisterRequest) => Promise<void>
   logout: () => Promise<void>

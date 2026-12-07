@@ -2723,7 +2723,7 @@
   align-items: center;
   border: 1px solid #2b2c31;
   border-radius: 13px;
-  background: #1c1d22;
+  background: #1c1d22 url('/banner.jpg') center / cover no-repeat;
 }
 
 .home-hero::after {
@@ -2811,6 +2811,22 @@
 .home-section {
   margin-top: 0;
   margin-bottom: 30px;
+  padding: 14px;
+  border: 1px solid #2c2e35;
+  border-radius: 11px;
+  background: #17191e;
+}
+
+.home-section .section-heading {
+  align-items: center;
+  margin-bottom: 14px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid #2b2d34;
+}
+
+.home-section .section-link {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .home-card-grid {
@@ -3038,6 +3054,9 @@
 }
 
 .category-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 25px;
   padding: 0 9px;
   border: 1px solid #30323a;
@@ -3045,6 +3064,11 @@
   color: #c4c5cc;
   background: #1d1f24;
   font-size: 8px;
+  font-family: inherit;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 .category-pill.is-selected,
@@ -3192,22 +3216,25 @@
 }
 
 .updates-summary {
-  display: grid;
-  gap: 3px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   padding: 10px 14px;
   border: 1px solid #30323a;
   border-radius: 8px;
   background: #1b1d22;
+  white-space: nowrap;
 }
 
 .updates-summary strong {
   color: var(--accent);
-  font-size: 16px;
+  font-size: 20px;
+  line-height: 1;
 }
 
 .updates-summary span {
   color: #a4a6ae;
-  font-size: 8px;
+  font-size: 10px;
 }
 
 .updates-toolbar {
@@ -3224,24 +3251,37 @@
 
 .updates-tabs {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  flex-wrap: nowrap;
   gap: 5px;
 }
 
 .updates-tabs a,
 .updates-tabs button,
 .updates-view-toggle button {
-  min-height: 29px;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 34px;
   padding: 0 11px;
   border: 1px solid transparent;
   border-radius: 6px;
   color: #bdbec5;
   background: transparent;
   font-size: 8px;
+  font-family: inherit;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
 }
 
 .updates-tabs button:disabled {
-  opacity: 0.48;
+  color: #bdbec5;
+  cursor: not-allowed;
 }
 
 .updates-tabs .is-selected,
@@ -4346,6 +4386,68 @@
   color: #ff9078;
 }
 
+.legal-page {
+  min-height: 100vh;
+  padding: 48px 20px;
+  background:
+    radial-gradient(circle at 15% 15%, rgba(210, 202, 255, 0.6), transparent 30%),
+    radial-gradient(circle at 85% 85%, rgba(255, 219, 204, 0.5), transparent 30%),
+    #f8f8fb;
+}
+
+.legal-card {
+  width: min(100%, 860px);
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 52px);
+  border: 1px solid rgba(231, 228, 242, 0.9);
+  border-radius: 19px;
+  color: #3d3a4b;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 24px 65px rgba(42, 37, 76, 0.1);
+  line-height: 1.7;
+}
+
+.legal-card h1 {
+  margin: 18px 0 6px;
+  color: #302b4d;
+  font-family: Georgia, serif;
+  font-size: clamp(28px, 5vw, 38px);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.legal-card h2 {
+  margin: 26px 0 8px;
+  color: #302b4d;
+  font-size: 18px;
+}
+
+.legal-card p,
+.legal-card li {
+  font-size: 15px;
+}
+
+.legal-card ul {
+  padding-left: 24px;
+}
+
+.legal-updated {
+  color: #777487;
+  font-size: 13px !important;
+}
+
+.legal-back-link,
+.legal-switch a {
+  color: #e65d49;
+  font-weight: 600;
+}
+
+.legal-switch {
+  margin-top: 32px;
+  padding-top: 18px;
+  border-top: 1px solid #eceaf2;
+}
+
 .auth-form .button-full {
   min-height: 40px;
   margin-top: 2px;
@@ -4592,6 +4694,13 @@
 
   .home-section {
     margin-bottom: 20px;
+    padding: 10px;
+  }
+
+  .home-section .section-heading {
+    gap: 8px;
+    margin-bottom: 11px;
+    padding-bottom: 9px;
   }
 
   .home-card-grid,
@@ -5007,8 +5116,8 @@
 }
 
 .password-reset-page .auth-card {
-  width: min(100%, 520px);
-  padding: clamp(32px, 5vw, 48px);
+  width: min(100%, 600px);
+  padding: clamp(36px, 5vw, 52px);
   border-color: #2b2d35;
   border-radius: 16px;
   background: #1b1d22;
@@ -5053,6 +5162,11 @@
   }
 
   .password-reset-page .auth-card {
-    padding: 28px 22px;
+    padding: 30px 24px;
   }
+}
+
+.email-verification-page .auth-card {
+  width: min(100%, 560px);
+  padding: clamp(32px, 5vw, 48px);
 }

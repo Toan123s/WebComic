@@ -37,13 +37,7 @@ export function readSession(): AuthSession | null {
 
   try {
     const parsed: unknown = JSON.parse(serialized)
-    if (isAuthSession(parsed)) {
-      if (localSerialized === null) {
-        localStorage.setItem(SESSION_KEY, serialized)
-      }
-      sessionStorage.removeItem(SESSION_KEY)
-      return parsed
-    }
+    if (isAuthSession(parsed)) return parsed
   } catch {
     // Discard malformed stored session below.
   }
@@ -52,9 +46,18 @@ export function readSession(): AuthSession | null {
   return null
 }
 
-export function writeSession(session: AuthSession | null): void {
+export function writeSession(
+  session: AuthSession | null,
+  rememberLogin = localStorage.getItem(SESSION_KEY) !== null,
+): void {
   if (session) {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session))
+    const storage = rememberLogin ? localStorage : sessionStorage
+    storage.setItem(SESSION_KEY, JSON.stringify(session))
+    if (rememberLogin) {
+      sessionStorage.removeItem(SESSION_KEY)
+    } else {
+      localStorage.removeItem(SESSION_KEY)
+    }
   } else {
     localStorage.removeItem(SESSION_KEY)
     sessionStorage.removeItem(SESSION_KEY)

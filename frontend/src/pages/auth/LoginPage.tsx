@@ -13,8 +13,15 @@ export function LoginPage() {
   const [usernameOrEmail, setUsernameOrEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [rememberLogin, setRememberLogin] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const registered = Boolean(
+    location.state
+    && typeof location.state === 'object'
+    && 'registered' in location.state
+    && location.state.registered === true,
+  )
 
   if (isAuthenticated) {
     return <Navigate replace to={getRoleHomePath(session?.roles ?? [])} />
@@ -25,7 +32,10 @@ export function LoginPage() {
     setError('')
     setSubmitting(true)
     try {
-      const newSession = await login({ usernameOrEmail: usernameOrEmail.trim(), password })
+      const newSession = await login(
+        { usernameOrEmail: usernameOrEmail.trim(), password },
+        rememberLogin,
+      )
       const state = location.state as { from?: { pathname?: string; search?: string } } | null
       const fromPath = state?.from?.pathname
       const postLoginPath = getPostLoginPath(newSession, fromPath)
@@ -45,6 +55,11 @@ export function LoginPage() {
           <div><h1>Chào mừng trở lại!</h1><p className="auth-intro">Đăng nhập để tiếp tục hành trình đọc truyện của bạn.</p></div>
           <span className="auth-lock" aria-hidden="true">▣</span>
         </div>
+        {registered && (
+          <p className="form-success" role="status">
+            Tạo tài khoản thành công. Bạn có thể đăng nhập ngay.
+          </p>
+        )}
         <form className="auth-form" onSubmit={handleSubmit}>
           <label>
             Email hoặc tên đăng nhập
@@ -72,8 +87,12 @@ export function LoginPage() {
           </label>
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="auth-remember-row">
-            <label className="auth-checkbox" title="Tùy chọn ghi nhớ đăng nhập chưa được hỗ trợ">
-              <input disabled type="checkbox" /> Ghi nhớ đăng nhập
+            <label className="auth-checkbox">
+              <input
+                checked={rememberLogin}
+                onChange={(event) => setRememberLogin(event.target.checked)}
+                type="checkbox"
+              /> Ghi nhớ đăng nhập
             </label>
             <Link to="/forgot-password">Quên mật khẩu?</Link>
           </div>

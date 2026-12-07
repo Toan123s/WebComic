@@ -56,8 +56,7 @@ public class CustomUserDetailsService implements UserDetailsService {
                         .filter(ALLOWED_ROLES::contains)
                         .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
                         .toList())
-                .disabled(!"ACTIVE".equalsIgnoreCase(user.getStatus())
-                        || !user.isEmailVerified())
+                .disabled(!"ACTIVE".equalsIgnoreCase(user.getStatus()))
                 .build();
     }
 }

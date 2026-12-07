@@ -117,7 +117,8 @@ public class UserService {
         user.setAvatarUrl(request.avatarUrl());
         user.setBio(request.bio());
         user.setStatus("ACTIVE");
-        user.setEmailVerified(false);
+        boolean creatorSignup = Boolean.TRUE.equals(request.creatorSignup());
+        user.setEmailVerified(true);
 
         User savedUser = userRepository.save(user);
         Role defaultRole = roleRepository.findByName("USER")
@@ -128,7 +129,7 @@ public class UserService {
         userRole.setRole(defaultRole);
         userRoleRepository.save(userRole);
 
-        if (Boolean.TRUE.equals(request.creatorSignup())) {
+        if (creatorSignup) {
             Role authorRole = roleRepository.findByName("AUTHOR")
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "Không tìm thấy role Creator AUTHOR"));

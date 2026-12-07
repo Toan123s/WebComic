@@ -86,7 +86,7 @@ class UserServiceTest {
         org.mockito.ArgumentCaptor<User> createdUser =
                 org.mockito.ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(createdUser.capture());
-        org.junit.jupiter.api.Assertions.assertFalse(createdUser.getValue().isEmailVerified());
+        org.junit.jupiter.api.Assertions.assertTrue(createdUser.getValue().isEmailVerified());
         verify(userRoleRepository).save(any(UserRole.class));
         verify(roleRepository).findByName("USER");
     }
@@ -111,6 +111,10 @@ class UserServiceTest {
         org.mockito.ArgumentCaptor<UserRole> assignments =
                 org.mockito.ArgumentCaptor.forClass(UserRole.class);
         verify(userRoleRepository, org.mockito.Mockito.times(2)).save(assignments.capture());
+        org.mockito.ArgumentCaptor<User> createdUser =
+                org.mockito.ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(createdUser.capture());
+        org.junit.jupiter.api.Assertions.assertTrue(createdUser.getValue().isEmailVerified());
         org.junit.jupiter.api.Assertions.assertEquals(
                 List.of("USER", "AUTHOR"),
                 assignments.getAllValues().stream()

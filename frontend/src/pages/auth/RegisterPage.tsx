@@ -45,12 +45,14 @@ export function RegisterPage({ creatorSignup = false }: { creatorSignup?: boolea
         ...(creatorSignup ? { creatorSignup: true } : {}),
         ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
       })
-      const verificationParams = new URLSearchParams({
-        pending: '1',
-        email: email.trim(),
-        ...(creatorSignup ? { flow: 'creator' } : {}),
-      })
-      navigate(`/verify-email?${verificationParams.toString()}`, { replace: true })
+      if (!creatorSignup) {
+        navigate('/', {
+          replace: true,
+          state: { registrationEmail: email.trim() },
+        })
+        return
+      }
+      navigate('/login', { replace: true, state: { registered: true } })
     } catch (requestError) {
       setError(getApiErrorMessage(requestError))
     } finally {
@@ -141,7 +143,10 @@ export function RegisterPage({ creatorSignup = false }: { creatorSignup?: boolea
           </div>
           <label className="auth-checkbox auth-terms">
             <input checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)} required type="checkbox" />
-            <span>Tôi đồng ý với <a href="#terms">Điều khoản sử dụng</a> và <a href="#privacy">Chính sách quyền riêng tư</a>.</span>
+            <span>
+              Tôi đồng ý với <Link to="/terms">Điều khoản sử dụng</Link> và{' '}
+              <Link to="/privacy">Chính sách quyền riêng tư</Link>.
+            </span>
           </label>
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="button button-primary button-full" disabled={submitting || !acceptedTerms} type="submit">

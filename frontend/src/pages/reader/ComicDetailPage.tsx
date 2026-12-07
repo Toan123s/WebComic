@@ -50,6 +50,8 @@ export function ComicDetailPage() {
   const [error, setError] = useState('')
   const [chapterError, setChapterError] = useState('')
   const [bookmarkError, setBookmarkError] = useState('')
+  const [shareNotice, setShareNotice] = useState('')
+  const [shareError, setShareError] = useState('')
   const [categoryError, setCategoryError] = useState('')
   const [bookmarkBusy, setBookmarkBusy] = useState(false)
   const loading = validId && loadedId !== comicId
@@ -242,6 +244,33 @@ export function ComicDetailPage() {
     }
   }
 
+  const shareComic = async (comicToShare: Comic) => {
+    setShareNotice('')
+    setShareError('')
+    const url = window.location.href
+
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: comicToShare.title,
+          text: comicToShare.description || `Đọc "${comicToShare.title}" trên ComicHub.`,
+          url,
+        })
+        setShareNotice('Đã chia sẻ truyện.')
+        return
+      }
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url)
+        setShareNotice('Đã sao chép liên kết truyện.')
+        return
+      }
+      setShareError('Trình duyệt không hỗ trợ chia sẻ liên kết. Hãy sao chép URL trên thanh địa chỉ.')
+    } catch (shareError) {
+      if (shareError instanceof DOMException && shareError.name === 'AbortError') return
+      setShareError('Không thể chia sẻ liên kết. Hãy sao chép URL trên thanh địa chỉ.')
+    }
+  }
+
   if (!validId) return <main className="reader-content"><ErrorMessage message="Đường dẫn truyện không hợp lệ." /></main>
   if (loading) return <main className="reader-content"><Loading label="Đang mở thông tin truyện..." /></main>
   if (error || !comic) {
@@ -294,11 +323,21 @@ export function ComicDetailPage() {
                   onClick={toggleBookmark}
                   type="button"
                 >
-                  {bookmarkBusy ? 'Đang lưu...' : bookmark ? 'Đã lưu' : 'Thêm vào tủ truyện'}
+                  {bookmarkBusy ? 'Đang lưu...' : bookmark ? 'Bỏ lưu' : 'Thêm vào tủ truyện'}
                 </button>
-                <button aria-label="Chia sẻ (sắp có)" className="button button-secondary icon-action" disabled title="Chia sẻ sẽ có trong phiên bản sau" type="button">↗</button>
+                <button
+                  aria-label="Chia sẻ truyện"
+                  className="button button-secondary icon-action"
+                  onClick={() => void shareComic(comic)}
+                  title="Chia sẻ truyện"
+                  type="button"
+                >
+                  ↗
+                </button>
               </div>
               {bookmarkError && <p className="form-error" role="alert">{bookmarkError}</p>}
+              {shareError && <p className="form-error" role="alert">{shareError}</p>}
+              {shareNotice && <p className="form-success" role="status">{shareNotice}</p>}
               <p className="detail-updated">Cập nhật {formatDate(comic.updatedAt)}</p>
             </div>
           </section>

@@ -9,6 +9,7 @@ import { LoginPage } from '../pages/auth/LoginPage'
 import { RegisterPage } from '../pages/auth/RegisterPage'
 import { OAuthCallbackPage } from '../pages/auth/OAuthCallbackPage'
 import { EmailVerificationPage } from '../pages/auth/EmailVerificationPage'
+import { LegalPolicyPage } from '../pages/auth/LegalPolicyPage'
 import { PasswordResetPage } from '../pages/auth/PasswordResetPage'
 import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage'
 import { AdminProfilePage } from '../pages/admin/AdminProfilePage'
@@ -175,6 +176,8 @@ function RouteTable() {
       <Route element={<RegisterPage creatorSignup />} path="/register/creator" />
       <Route element={<OAuthCallbackPage />} path="/oauth/callback" />
       <Route element={<EmailVerificationPage />} path="/verify-email" />
+      <Route element={<LegalPolicyPage />} path="/terms" />
+      <Route element={<LegalPolicyPage />} path="/privacy" />
       <Route element={<PasswordResetPage />} path="/forgot-password" />
       <Route element={<PasswordResetPage />} path="/reset-password" />
     </Routes>

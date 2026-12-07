@@ -26,7 +26,7 @@ export function AuthShowcase({ children }: { children: ReactNode }) {
         {children}
         <footer className="auth-footer">
           © {new Date().getFullYear()} ComicHub Platform
-          <span>·</span><a href="#terms">Điều khoản dịch vụ</a><span>·</span><a href="#privacy">Quyền riêng tư</a>
+          <span>·</span><Link to="/terms">Điều khoản sử dụng</Link><span>·</span><Link to="/privacy">Quyền riêng tư</Link>
         </footer>
       </section>
     </main>
