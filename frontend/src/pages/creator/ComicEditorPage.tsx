@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
 import { Loading } from '../../components/common/Loading'
@@ -43,6 +43,7 @@ export function ComicEditorPage() {
   const [coverUrl, setCoverUrl] = useState('')
   const [coverFile, setCoverFile] = useState<File | null>(null)
   const [coverPreview, setCoverPreview] = useState<string | null>(null)
+  const coverFileInputRef = useRef<HTMLInputElement>(null)
   const [publicationStatus, setPublicationStatus] = useState<PublicationStatus>('ONGOING')
   const [moderationStatus, setModerationStatus] = useState('')
   const [rejectReason, setRejectReason] = useState<string | null>(null)
@@ -116,6 +117,9 @@ export function ComicEditorPage() {
   const selectCoverFile = (file: File | null) => {
     setCoverFile(file)
     setCoverPreview(file ? URL.createObjectURL(file) : null)
+    if (!file && coverFileInputRef.current) {
+      coverFileInputRef.current.value = ''
+    }
   }
 
   const saveComic = async (event: FormEvent<HTMLFormElement>) => {
@@ -307,15 +311,26 @@ export function ComicEditorPage() {
                     value={coverUrl}
                   />
                 </label>
-                <label className="creator-field">
+                <div className="creator-field">
                   <span>Tải ảnh bìa lên</span>
                   <input
                     accept="image/jpeg,image/png,image/webp"
                     onChange={(event) => selectCoverFile(event.target.files?.[0] ?? null)}
+                    ref={coverFileInputRef}
                     type="file"
                   />
+                  {coverFile && (
+                    <button
+                      className="creator-button creator-button--danger"
+                      disabled={saving}
+                      onClick={() => selectCoverFile(null)}
+                      type="button"
+                    >
+                      Xóa ảnh đã chọn
+                    </button>
+                  )}
                   <small>JPEG, PNG hoặc WebP; tối đa 10 MB.</small>
-                </label>
+                </div>
                 <div className="creator-field">
                   <span>Xem trước ảnh bìa</span>
                   <CoverImage

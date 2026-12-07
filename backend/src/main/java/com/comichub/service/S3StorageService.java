@@ -111,6 +111,15 @@ public class S3StorageService {
         return presignedRequest.url().toExternalForm();
     }
 
+    public byte[] download(String objectKey) {
+        String validatedKey = validateObjectKey(objectKey);
+        requireBucket();
+        return s3Client.getObjectAsBytes(GetObjectRequest.builder()
+                .bucket(bucket)
+                .key(validatedKey)
+                .build()).asByteArray();
+    }
+
     public void delete(String objectKey) {
         String validatedKey = validateObjectKey(objectKey);
         requireBucket();

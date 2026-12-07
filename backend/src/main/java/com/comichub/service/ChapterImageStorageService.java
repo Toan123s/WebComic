@@ -104,6 +104,18 @@ public class ChapterImageStorageService {
         }
     }
 
+    public ChapterImageDelivery readImageForAi(String objectKey) {
+        if (isLocalKey(objectKey)) {
+            return getImage(objectKey);
+        }
+        if (localMode) {
+            throw new IllegalStateException(
+                    "Ảnh chương này nằm trên S3; chế độ local không truy cập AWS");
+        }
+        return ChapterImageDelivery.inline(
+                s3StorageService.download(objectKey), contentType(objectKey));
+    }
+
     public void delete(String objectKey) {
         if (!isLocalKey(objectKey)) {
             if (localMode) {

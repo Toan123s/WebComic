@@ -15,8 +15,6 @@ import com.comichub.repository.ComicRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.retry.NonTransientAiException;
-import org.springframework.ai.retry.TransientAiException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
@@ -57,6 +55,10 @@ public class ReaderAiService {
     private static final String GREETING_REPLY =
             "Chào bạn! Mình là ComicHub AI. Bạn muốn đọc thể loại truyện nào? "
                     + "Mình có thể gợi ý dựa trên catalog truyện đã xuất bản.";
+    private static final String EXTERNAL_CATALOG_REPLY =
+            "Hiện tại mình chỉ tra cứu truyện đã xuất bản trên ComicHub, chưa thể mở link "
+                    + "hoặc đọc nội dung truyện bên ngoài hệ thống. Bạn có thể chọn truyện "
+                    + "của mình trong Creator AI để review mô tả hoặc chương.";
     private static final String SYSTEM_PROMPT = """
             Bạn là trợ lý gợi ý truyện của ComicHub. Trả lời bằng tiếng Việt, ngắn gọn,
             thân thiện và chỉ dựa trên catalog truyện được cung cấp. Chỉ đề xuất ID
@@ -99,6 +101,9 @@ public class ReaderAiService {
         if (isSimpleGreeting(request.message())) {
             return new ReaderAiChatResponse(GREETING_REPLY, List.of());
         }
+        if (isExternalCatalogRequest(request.message())) {
+            return new ReaderAiChatResponse(EXTERNAL_CATALOG_REPLY, List.of());
+        }
 
         Category requestedCategory = findRequestedCategory(request.message());
         if (requestedCategory != null) {
@@ -132,8 +137,7 @@ public class ReaderAiService {
                     .user(buildUserPrompt(request, catalog, categoryNamesByComicId))
                     .call()
                     .entity(ReaderAiModelResponse.class);
-        } catch (NonTransientAiException | TransientAiException
-                 | RestClientResponseException exception) {
+        } catch (RuntimeException exception) {
             if (exception instanceof RestClientResponseException responseException) {
                 log.warn("Reader AI provider returned HTTP {}",
                         responseException.getStatusCode().value());
@@ -213,6 +217,13 @@ public class ReaderAiService {
     private boolean isSimpleGreeting(String message) {
         String normalized = normalizeText(message);
         return SIMPLE_GREETINGS.contains(normalized);
+    }
+
+    private boolean isExternalCatalogRequest(String message) {
+        String normalized = normalizeText(message);
+        return normalized.contains("ben ngoai he thong")
+                || normalized.contains("ngoai he thong")
+                || normalized.contains("link ben ngoai");
     }
 
     private String normalizeText(String value) {

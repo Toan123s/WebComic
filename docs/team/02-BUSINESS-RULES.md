@@ -23,6 +23,8 @@
 - Khi gói Reader AI hết hạn, người dùng vẫn đọc truyện bình thường nhưng AI yêu cầu gia hạn.
 - Lịch sử ComicHub AI lưu theo tài khoản đến khi chủ tài khoản xóa từng cuộc trò chuyện; chỉ chủ tài khoản được xem hoặc xóa. Chỉ tối đa 8 tin nhắn gần nhất được đưa vào context mỗi lượt AI.
 - Khi gói Creator hết hạn, truyện đã xuất bản vẫn hiển thị và đọc được; quyền quản lý nội dung và quyền Creator AI bị khóa cho tới khi gia hạn.
+- Creator AI chỉ review truyện thuộc quyền sở hữu của tác giả hiện tại; có thể dùng mô tả hoặc tối đa 8 trang mẫu từ một chapter (tối đa 20 MB ảnh). Nội dung đã chọn được gửi tới nhà cung cấp AI backend cấu hình; AI không tự sửa tác phẩm. Review chapter dài chỉ phản ánh các trang được lấy mẫu.
+- Gợi ý truyện thông thường chỉ tìm trong catalog đã xuất bản trên ComicHub; không tự mở link hoặc đọc nội dung từ trang bên ngoài.
 - VNPay là cổng thanh toán đã chọn. Backend tự kích hoạt quyền ngay khi nhận callback/IPN hợp lệ; không có bước duyệt thủ công và không nhận số tiền hoặc kết quả thành công do frontend tự khai. Đơn `PENDING` có thể được chủ đơn yêu cầu đối soát với VNPay qua QueryDR; chỉ phản hồi có chữ ký hợp lệ, đúng merchant/mã đơn, trạng thái thành công và số tiền khớp mới kích hoạt gói. Lỗi truy vấn hoặc trạng thái chưa hoàn tất giữ nguyên đơn, không thanh toán lại.
 - Giá do backend cấu hình theo kỳ hạn; không nhận giá từ client. Không bật checkout cho kỳ hạn chưa cấu hình hoặc khi thiếu merchant credentials.
 

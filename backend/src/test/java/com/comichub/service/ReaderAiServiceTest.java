@@ -152,6 +152,16 @@ class ReaderAiServiceTest {
     }
 
     @Test
+    void externalCatalogQuestionReturnsQuickScopeExplanation() {
+        ReaderAiChatResponse response = readerAiService.chat(
+                new ReaderAiChatRequest("Truyện bên ngoài hệ thống được không?", List.of()));
+
+        assertTrue(response.reply().contains("chưa thể mở link"));
+        assertEquals(List.of(), response.recommendations());
+        verifyNoInteractions(comicRepository, chatClientBuilderProvider);
+    }
+
+    @Test
     void providerUnauthorizedIsReportedAsAiFailureNotExpiredLogin() {
         ChatClient.Builder builder = mock(ChatClient.Builder.class);
         ChatClient chatClient = mock(ChatClient.class);
@@ -213,6 +223,36 @@ class ReaderAiServiceTest {
                         new ReaderAiChatRequest("Gợi ý truyện", List.of())));
 
         assertEquals(502, exception.getStatusCode().value());
+    }
+
+    @Test
+    void malformedProviderResponseIsReportedAsBadGatewayInsteadOfServerError() {
+        ChatClient.Builder builder = mock(ChatClient.Builder.class);
+        ChatClient chatClient = mock(ChatClient.class);
+        ChatClient.ChatClientRequestSpec requestSpec =
+                mock(ChatClient.ChatClientRequestSpec.class);
+        ChatClient.CallResponseSpec callResponseSpec =
+                mock(ChatClient.CallResponseSpec.class);
+        when(chatClientBuilderProvider.getIfAvailable()).thenReturn(builder);
+        when(builder.build()).thenReturn(chatClient);
+        when(chatClient.prompt()).thenReturn(requestSpec);
+        when(requestSpec.system(anyString())).thenReturn(requestSpec);
+        when(requestSpec.user(anyString())).thenReturn(requestSpec);
+        when(requestSpec.call()).thenReturn(callResponseSpec);
+        when(callResponseSpec.entity(ReaderAiModelResponse.class))
+                .thenThrow(new IllegalStateException("Could not parse model response"));
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of());
+        when(comicRepository.findByModerationStatusAndIsDeletedFalse(
+                eq("PUBLISHED"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(comic(1L))));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> readerAiService.chat(
+                        new ReaderAiChatRequest("Gợi ý truyện", List.of())));
+
+        assertEquals(502, exception.getStatusCode().value());
+        assertTrue(exception.getReason().contains("Nhà cung cấp ComicHub AI"));
     }
 
     private Comic comic(Long id) {
