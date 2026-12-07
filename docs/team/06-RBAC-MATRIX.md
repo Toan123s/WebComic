@@ -119,6 +119,8 @@ Các route sau chưa có mapping HTTP:
 
 Đăng ký chỉ gán role `USER`; ADMIN dùng `/api/admin/users/{userId}/roles` để thay toàn bộ role và `/api/users/{id}/status` để khóa/mở khóa tài khoản. Hệ thống bảo vệ ADMIN cuối cùng đang hoạt động khi đổi role, khóa hoặc xóa.
 
+Tạo ADMIN khởi đầu dùng bootstrap backend một lần, không qua form đăng ký hoặc endpoint công khai. Bootstrap tắt mặc định; chỉ chạy khi operator đặt `ADMIN_BOOTSTRAP_ENABLED=true` cùng username, email và mật khẩu riêng trong environment của backend. Chỉ tạo tài khoản mới khi chưa có bất kỳ role `ADMIN` nào và username/email chưa được dùng; mật khẩu được hash và email giữ trạng thái chưa xác minh. Sau khi log xác nhận tạo thành công, operator phải gỡ toàn bộ biến `ADMIN_BOOTSTRAP_*`, deploy lại và xác minh email trước khi đăng nhập. Mật khẩu cần dài 16–72 ký tự; không lưu secret trong Git/chat.
+
 Report có trạng thái `OPEN → IN_PROGRESS → RESOLVED/REJECTED`; migration `005_report_moderation_workflow.sql` chuyển giá trị `DISMISSED` cũ sang `REJECTED`. Comment dùng trạng thái `PENDING`, `VISIBLE`, `REJECTED`, `HIDDEN`, `DELETED`.
 
 ## Bằng chứng kiểm thử

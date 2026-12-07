@@ -29,4 +29,6 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UserRoleId> 
     List<UserRole> findAssignmentsByUserId(@Param("userId") Long userId);
 
     long countByRole_NameAndUser_Status(String roleName, String status);
+
+    long countByRole_Name(String roleName);
 }
