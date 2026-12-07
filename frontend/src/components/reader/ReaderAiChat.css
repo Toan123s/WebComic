@@ -3,11 +3,18 @@
   gap: 14px;
 }
 
-.reader-ai-card--popup {
-  padding: 18px;
+.reader-ai-card.reader-ai-card--popup {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
   border: 0;
-  border-radius: 20px;
-  background: #1c1c1e;
+  border-radius: 0;
+  background: #17191c;
 }
 
 .reader-ai-header {
@@ -19,7 +26,218 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.reader-ai-close {
+.reader-ai-header--popup {
+  min-height: 72px;
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  border-bottom: 0;
+  color: #ffffff;
+  background: linear-gradient(110deg, #17bd91, #078c70);
+}
+
+.reader-ai-popup-brand {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.reader-ai-popup-brand > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.reader-ai-popup-brand strong {
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader-ai-popup-brand .reader-ai-bot-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.reader-ai-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.reader-ai-header-action,
+.reader-ai-close--popup {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  border-radius: 8px;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.04);
+  line-height: 1;
+  transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.reader-ai-header-action:hover:not(:disabled),
+.reader-ai-close--popup:hover {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.16);
+  transform: translateY(-1px);
+}
+
+.reader-ai-header-action svg,
+.reader-ai-close--popup svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.reader-ai-header-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.reader-ai-bot-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  color: #13a77f;
+  background: #f4fffa;
+}
+
+.reader-ai-bot-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 3px;
+}
+
+.reader-ai-bot-icon--welcome {
+  width: 56px;
+  height: 56px;
+}
+
+.reader-ai-bot-icon--button {
+  width: 32px;
+  height: 32px;
+  background: transparent;
+}
+
+.reader-ai-bot-icon--button svg {
+  padding: 0;
+}
+
+.reader-ai-card--popup .reader-ai-conversation-controls {
+  flex: 0 0 auto;
+  margin: 12px 14px 8px;
+}
+
+.reader-ai-card--popup .reader-ai-messages {
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  flex: 1 1 0;
+  margin: 0 14px 10px;
+  padding-right: 5px;
+  overscroll-behavior: contain;
+}
+
+.reader-ai-card--popup .reader-ai-login {
+  min-height: 0;
+  flex: 1 1 auto;
+  align-content: center;
+  justify-items: center;
+  overflow-y: auto;
+  padding: 20px 18px;
+  text-align: center;
+}
+
+.reader-ai-card--popup .reader-ai-login p {
+  max-width: 440px;
+  font-size: 14px;
+}
+
+.reader-ai-card--popup .reader-ai-login .button {
+  width: min(100%, 320px);
+}
+
+.reader-ai-popup-greeting {
+  margin: 0;
+  color: #f5f5f7;
+  font-size: 24px;
+  font-weight: 750;
+  line-height: 1.15;
+}
+
+.reader-ai-card--popup .reader-ai-welcome--popup {
+  min-height: 100%;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  text-align: center;
+}
+
+.reader-ai-welcome--popup .reader-ai-empty {
+  max-width: 440px;
+  font-size: 14px;
+}
+
+.reader-ai-card--popup .reader-ai-quick-prompts {
+  display: grid;
+  width: 100%;
+  gap: 7px;
+  margin-top: 4px;
+}
+
+.reader-ai-card--popup .reader-ai-quick-chip {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  text-align: left;
+  line-height: 1.45;
+}
+
+.reader-ai-card--popup .reader-ai-quick-chip::after {
+  flex: 0 0 auto;
+  color: #ffffff;
+  content: "→";
+  font-size: 23px;
+  line-height: 1;
+}
+
+.reader-ai-card--popup .reader-ai-form {
+  flex: 0 0 auto;
+  margin: 0 14px 8px;
+}
+
+.reader-ai-card--popup .reader-ai-error,
+.reader-ai-card--popup > .button-full {
+  flex: 0 0 auto;
+  margin: 0 14px 8px;
+}
+
+.reader-ai-card--popup .reader-ai-disclaimer {
+  flex: 0 0 auto;
+  margin: 0 14px 14px;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.reader-ai-close:not(.reader-ai-close--popup) {
   display: grid;
   width: 32px;
   height: 32px;
@@ -34,7 +252,7 @@
   line-height: 1;
 }
 
-.reader-ai-close:hover {
+.reader-ai-close:not(.reader-ai-close--popup):hover {
   border-color: #15b088;
   color: #15b088;
 }
@@ -165,6 +383,7 @@
 
 .reader-ai-message p {
   margin: 0;
+  white-space: pre-line;
 }
 
 .reader-ai-recommendations {
@@ -193,6 +412,32 @@
 
 .reader-ai-recommendations a:hover {
   border-color: #15b088;
+}
+
+.reader-ai-recommendations a.reader-ai-recommendation--media {
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.reader-ai-recommendation-thumb {
+  width: 40px;
+  height: 56px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: #2b2b2b;
+}
+
+.reader-ai-recommendation-meta {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.reader-ai-recommendation-meta strong {
+  color: #15b088;
+  font-size: 13px;
+  line-height: 1.35;
 }
 
 .reader-ai-error {
@@ -262,4 +507,61 @@
   margin-top: -4px;
   font-size: 12px;
   color: #999999;
+}
+
+@media (max-width: 480px) {
+  .reader-ai-header--popup {
+    min-height: 64px;
+    padding: 8px 12px;
+  }
+
+  .reader-ai-popup-brand {
+    gap: 8px;
+  }
+
+  .reader-ai-popup-brand .reader-ai-bot-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .reader-ai-popup-brand strong {
+    font-size: 15px;
+  }
+
+  .reader-ai-header-actions {
+    gap: 5px;
+  }
+
+  .reader-ai-header-action,
+  .reader-ai-close--popup {
+    width: 32px;
+    height: 32px;
+  }
+
+  .reader-ai-card--popup .reader-ai-conversation-controls {
+    margin: 10px 12px 8px;
+  }
+
+  .reader-ai-card--popup .reader-ai-messages {
+    margin: 0 12px 8px;
+  }
+
+  .reader-ai-card--popup .reader-ai-quick-chip {
+    min-height: 46px;
+    padding: 9px 11px;
+    font-size: 12px;
+  }
+
+  .reader-ai-card--popup .reader-ai-form {
+    margin: 0 12px 8px;
+  }
+
+  .reader-ai-card--popup .reader-ai-error,
+  .reader-ai-card--popup > .button-full {
+    margin: 0 12px 8px;
+  }
+
+  .reader-ai-card--popup .reader-ai-disclaimer {
+    margin: 0 12px 12px;
+  }
 }
