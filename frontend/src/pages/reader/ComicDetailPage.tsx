@@ -21,6 +21,12 @@ const publicationLabels: Record<string, string> = {
   HIATUS: 'Tạm ngưng',
 }
 
+const badgeTones: Record<string, { label: string; tone: string }> = {
+  COMPLETED: { label: 'HOÀN THÀNH', tone: 'is-free' },
+  ONGOING: { label: 'ĐANG RA', tone: 'is-ongoing' },
+  HIATUS: { label: 'TẠM NGƯNG', tone: 'is-member' },
+}
+
 export function ComicDetailPage() {
   const { comicId: rawId } = useParams()
   const comicId = Number(rawId)
@@ -54,6 +60,7 @@ export function ComicDetailPage() {
   const [shareError, setShareError] = useState('')
   const [categoryError, setCategoryError] = useState('')
   const [bookmarkBusy, setBookmarkBusy] = useState(false)
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false)
   const loading = validId && loadedId !== comicId
   const chaptersLoading = validId && chaptersLoadedId !== comicId
   const currentChapters = useMemo(
@@ -277,39 +284,79 @@ export function ComicDetailPage() {
     return <main className="reader-content"><ErrorMessage message={error || 'Không tìm thấy truyện.'} onRetry={() => window.location.reload()} /></main>
   }
 
+  const badge = badgeTones[comic.publicationStatus] ?? {
+    label: comic.publicationStatus,
+    tone: 'is-ongoing',
+  }
+  const fullDescription = comic.description?.trim() || 'Tác giả chưa thêm phần giới thiệu cho bộ truyện này.'
+  const isLongDescription = fullDescription.length > 220
+
   return (
-    <main className="reader-content comic-detail-page">
-      <Link className="back-link" to="/"><span aria-hidden="true">←</span> Trở về khám phá</Link>
+    <main className="reader-content comic-detail-page waka-detail-page">
+      <div aria-hidden="true" className="waka-detail-glow" />
+      <nav aria-label="Breadcrumb" className="waka-breadcrumb">
+        <Link to="/">Trang chủ</Link>
+        <span aria-hidden="true">›</span>
+        <span>{comic.title}</span>
+      </nav>
+
       <div className="comic-detail-layout">
         <div className="comic-detail-main">
-          <section className="comic-detail-hero">
-            <div className="detail-cover-wrap">
+          <section className="comic-detail-hero waka-detail-hero">
+            <div className="detail-cover-wrap waka-detail-cover">
               <CoverImage className="detail-cover" src={comic.coverUrl} title={comic.title} />
+              <span aria-hidden="true" className="book-border" />
+              <span className={`comic-status-tag ${badge.tone}`}>{badge.label}</span>
               <span className="detail-cover-rating">★ {comic.ratingAvg?.toFixed(1) ?? '—'}</span>
             </div>
-            <div className="detail-copy">
-              <div className="detail-kickers">
-                <span className="hero-tag">MANGA</span>
-                <span className="hero-tag hero-tag-live">● {publicationLabels[comic.publicationStatus] ?? comic.publicationStatus}</span>
-              </div>
+
+            <div className="detail-copy waka-detail-copy">
               <h1>{comic.title}</h1>
-              <p className="detail-subtitle">Tác phẩm của {comic.authorName || 'Tác giả ẩn danh'}</p>
-              <div className="detail-creator-stats">
-                <div><span>TÁC GIẢ</span><strong>{comic.authorName || 'Tác giả ẩn danh'}</strong></div>
-                <div><span>ĐÁNH GIÁ CỘNG ĐỒNG</span><strong>★ {comic.ratingAvg?.toFixed(1) ?? '—'} <small>({formatCount(comic.ratingCount)} đánh giá)</small></strong></div>
+              <div className="waka-detail-rating-row">
+                <strong>{comic.ratingAvg?.toFixed(1) ?? '—'}</strong>
+                <span aria-hidden="true" className="waka-stars">★★★★★</span>
+                <span>· {formatCount(comic.ratingCount)} đánh giá</span>
               </div>
-              <div className="detail-badges">
-                {currentCategories.map((category) => <span className="detail-category" key={category.id}>{category.name}</span>)}
+
+              <div className="waka-trend-pill">
+                <span className="waka-trend-badge">{publicationLabels[comic.publicationStatus] ?? comic.publicationStatus}</span>
+                <span>{formatCount(comic.viewCount)} lượt đọc trên ComicHub</span>
               </div>
-              {categoriesLoadedId === comicId && categoryError && (
-                <p className="field-hint">Không tải được thể loại: {categoryError}</p>
-              )}
-              <p className="detail-summary">{comic.description?.trim() || 'Tác giả chưa thêm phần giới thiệu cho bộ truyện này.'}</p>
-              <div className="detail-actions">
+
+              <div className="detail-creator-stats waka-detail-meta-grid">
+                <div>
+                  <span>Tác giả</span>
+                  <strong>{comic.authorName || 'Tác giả ẩn danh'}</strong>
+                </div>
+                <div>
+                  <span>Thể loại</span>
+                  <strong>
+                    {currentCategories.length
+                      ? currentCategories.map((c) => c.name).join(', ')
+                      : categoriesLoadedId === comicId && categoryError
+                        ? 'Không tải được'
+                        : 'Đang cập nhật'}
+                  </strong>
+                </div>
+                <div>
+                  <span>Số chương</span>
+                  <strong>{chaptersLoading ? 'Đang tải...' : `${currentChapters.length} chương`}</strong>
+                </div>
+                <div>
+                  <span>Cập nhật</span>
+                  <strong>{formatDate(comic.updatedAt)}</strong>
+                </div>
+              </div>
+
+              <div className="waka-detail-divider" />
+
+              <div className="detail-actions waka-detail-actions">
                 {latestChapter ? (
-                  <Link className="button button-primary" to={`/read/${latestChapter.id}`}>Đọc chương mới nhất <span aria-hidden="true">→</span></Link>
+                  <Link className="button button-primary waka-read-cta" to={`/read/${latestChapter.id}`}>
+                    <span aria-hidden="true">📖</span> Đọc chương mới nhất
+                  </Link>
                 ) : (
-                  <button className="button button-primary" disabled type="button">
+                  <button className="button button-primary waka-read-cta" disabled type="button">
                     {chaptersLoading ? 'Đang tải chương...' : chapterError ? 'Không tải được chương' : 'Chưa có chương công khai'}
                   </button>
                 )}
@@ -317,17 +364,19 @@ export function ComicDetailPage() {
                   <Link className="button button-secondary" to={`/read/${firstChapter.id}`}>Đọc từ đầu</Link>
                 )}
                 <button
+                  aria-label={bookmark ? 'Bỏ lưu khỏi tủ truyện' : 'Thêm vào tủ truyện'}
                   aria-pressed={bookmark !== null}
-                  className={`button ${bookmark ? 'button-saved' : 'button-secondary'}`}
+                  className={`waka-circle-action ${bookmark ? 'is-saved' : ''}`}
                   disabled={bookmarkBusy}
                   onClick={toggleBookmark}
+                  title={bookmark ? 'Bỏ lưu' : 'Thêm vào tủ truyện'}
                   type="button"
                 >
-                  {bookmarkBusy ? 'Đang lưu...' : bookmark ? 'Bỏ lưu' : 'Thêm vào tủ truyện'}
+                  {bookmark ? '♥' : '♡'}
                 </button>
                 <button
                   aria-label="Chia sẻ truyện"
-                  className="button button-secondary icon-action"
+                  className="waka-circle-action"
                   onClick={() => void shareComic(comic)}
                   title="Chia sẻ truyện"
                   type="button"
@@ -338,21 +387,25 @@ export function ComicDetailPage() {
               {bookmarkError && <p className="form-error" role="alert">{bookmarkError}</p>}
               {shareError && <p className="form-error" role="alert">{shareError}</p>}
               {shareNotice && <p className="form-success" role="status">{shareNotice}</p>}
-              <p className="detail-updated">Cập nhật {formatDate(comic.updatedAt)}</p>
-            </div>
-          </section>
 
-          <section className="detail-description detail-panel">
-            <div className="section-heading">
-              <div><h2>Giới thiệu truyện</h2></div>
-              <span className="chapter-count">TÓM TẮT</span>
+              <div className="waka-detail-synopsis">
+                <p className={descriptionExpanded ? '' : 'is-clamped'}>{fullDescription}</p>
+                {isLongDescription && (
+                  <button
+                    className="text-button waka-expand-link"
+                    onClick={() => setDescriptionExpanded((expanded) => !expanded)}
+                    type="button"
+                  >
+                    {descriptionExpanded ? 'Thu gọn' : '... Xem thêm'}
+                  </button>
+                )}
+              </div>
             </div>
-            <p>{comic.description?.trim() || 'Tác giả chưa thêm phần giới thiệu cho bộ truyện này.'}</p>
           </section>
 
           <section className="chapter-list-section detail-panel">
             <div className="section-heading">
-              <div><h2>Danh sách chương</h2></div>
+              <div><h2>Danh sách chương ({chaptersLoading ? '...' : currentChapters.length})</h2></div>
               <span className="chapter-count">
                 {chaptersLoading ? 'Đang tải...' : `${currentChapters.length} chương`}
               </span>
@@ -365,11 +418,11 @@ export function ComicDetailPage() {
               <div className="chapter-list">
                 {orderedChapters.map((chapter) => (
                   <Link className="chapter-row" key={chapter.id} to={`/read/${chapter.id}`}>
-                    <span className="chapter-row-number">CHƯƠNG {chapter.chapterNumber}</span>
+                    <span className="chapter-row-number">Chương {chapter.chapterNumber}</span>
                     <span className="chapter-row-title">{chapter.title || `Chương ${chapter.chapterNumber}`}</span>
                     <span className="chapter-row-pages">{chapter.pageCount} trang</span>
                     <span className="chapter-row-date">{formatDate(chapter.publishedAt)}</span>
-                    <span className="chapter-row-arrow" aria-hidden="true">›</span>
+                    <span className="waka-chapter-read-pill">ĐỌC NGAY</span>
                   </Link>
                 ))}
               </div>
@@ -382,6 +435,18 @@ export function ComicDetailPage() {
         </div>
 
         <aside className="comic-detail-sidebar">
+          <section className="waka-promo-card">
+            <div className="waka-promo-header">ƯU ĐÃI HỘI VIÊN</div>
+            <div className="waka-promo-inner">
+              <div>
+                <strong>GÓI COMICHUB AI</strong>
+                <small>Gợi ý truyện theo gu cùng AI</small>
+              </div>
+              <Link className="button button-primary button-small" to="/plans">XEM NGAY</Link>
+            </div>
+            <div className="waka-promo-footer">Đọc toàn bộ chương truyện hoàn toàn miễn phí</div>
+          </section>
+
           <section className="detail-side-card">
             <h2>Thông số tương tác</h2>
             <div className="detail-metric"><span>Lượt xem</span><strong>{formatCount(comic.viewCount)}</strong></div>
@@ -389,8 +454,9 @@ export function ComicDetailPage() {
             <div className="detail-metric"><span>Số chương</span><strong>{chapters.length}</strong></div>
             <div className="detail-metric"><span>Cập nhật</span><strong>{formatDate(comic.updatedAt)}</strong></div>
           </section>
+
           <section className="detail-side-card">
-            <div className="section-heading"><div><h2>Truyện bạn có thể thích</h2></div></div>
+            <div className="section-heading"><div><h2>Có thể bạn thích</h2></div></div>
             {recommendationsOwnerId !== comicId && recommendationError ? (
               <p className="muted-copy">{recommendationError}</p>
             ) : recommendationsOwnerId !== comicId ? (

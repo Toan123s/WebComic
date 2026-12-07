@@ -1,0 +1,2574 @@
+:root {
+  --ink: #f2f2f2;
+  --muted: #b3b3b3;
+  --muted-dim: #999999;
+  --line: rgba(255, 255, 255, 0.1);
+  --paper: #1c1c1e;
+  --paper-elevated: #2b2b2b;
+  --canvas: #121214;
+  --accent: #15b088;
+  --accent-deep: #139f7b;
+  --accent-soft: rgba(21, 176, 136, 0.14);
+  --mint: #d3fff2;
+  --coral: #ff375f;
+  --vip: #ffcc00;
+  --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
+body {
+  color: var(--ink);
+  background: var(--canvas);
+  font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.reader-shell,
+.reader-main {
+  background: var(--canvas);
+}
+
+/* ===== Header (Waka style) ===== */
+.reader-topbar {
+  position: sticky;
+  z-index: 30;
+  top: 0;
+  height: 74px;
+  gap: 20px;
+  padding-inline: clamp(18px, 4vw, 60px);
+  border-bottom: 1px solid transparent;
+  background: linear-gradient(180deg, rgba(18, 18, 20, 0.78), rgba(18, 18, 20, 0.2));
+  backdrop-filter: blur(8px);
+  transition: background 200ms ease, border-color 200ms ease, backdrop-filter 200ms ease;
+}
+
+.reader-topbar.is-scrolled {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  background: rgba(18, 18, 20, 0.88);
+  backdrop-filter: blur(18px);
+}
+
+.brand,
+.waka-brand {
+  gap: 8px;
+  color: #15b088;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.6px;
+}
+
+.waka-wordmark {
+  display: inline-flex;
+  align-items: center;
+  color: #15b088;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+.brand-mark {
+  width: 31px;
+  height: 31px;
+  border-radius: 10px 10px 10px 3px;
+  color: #ffffff;
+  background: linear-gradient(145deg, #2ae1a0, #15b088);
+  font-family: inherit;
+}
+
+.reader-nav {
+  justify-content: flex-start;
+  gap: 4px;
+  overflow: visible;
+}
+
+.reader-nav-link {
+  min-height: 38px;
+  padding-inline: clamp(8px, 0.9vw, 13px);
+  border-radius: 999px;
+  color: #f2f2f2;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.reader-nav-link:hover,
+.reader-nav-link.is-active {
+  color: #15b088;
+  background: transparent;
+  box-shadow: none;
+}
+
+.reader-more-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.reader-more-trigger {
+  list-style: none;
+  cursor: pointer;
+}
+
+.reader-more-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.reader-more-trigger span {
+  margin-left: 3px;
+  color: #b3b3b3;
+  font-size: 13px;
+}
+
+.reader-more-menu.is-active .reader-more-trigger,
+.reader-more-menu[open] .reader-more-trigger {
+  color: #15b088;
+  background: transparent;
+}
+
+.reader-more-dropdown {
+  position: absolute;
+  z-index: 100;
+  top: calc(100% + 10px);
+  right: 0;
+  display: grid;
+  min-width: 196px;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: #1c1c1e;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+
+.reader-more-link {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: #f2f2f2;
+  font-size: 14px;
+  font-weight: 500;
+  transition: color 150ms ease, background 150ms ease;
+}
+
+.reader-more-link:hover,
+.reader-more-link.is-active,
+.reader-more-link[aria-current="page"] {
+  color: #15b088;
+  background: rgba(21, 176, 136, 0.12);
+}
+
+.topbar-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.search-icon-link {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 999px;
+  color: #f2f2f2;
+}
+
+.search-icon-link:hover {
+  color: #15b088;
+  background: hsla(0, 0%, 100%, 0.08);
+}
+
+.search-icon-link svg {
+  width: 21px;
+  height: 21px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.9;
+}
+
+.button-membership {
+  min-height: 36px;
+  padding-inline: 14px;
+  border: 1px solid #ffcc00;
+  border-radius: 16px;
+  color: #ffcc00;
+  background: rgba(255, 204, 0, 0.16);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.button-membership:hover {
+  border-color: #ffe066;
+  color: #ffe066;
+  background: rgba(255, 204, 0, 0.24);
+}
+
+.button-membership > span:first-child {
+  font-size: 14px;
+}
+
+.account-link {
+  color: #f2f2f2;
+  font-size: 14px;
+}
+
+.avatar-bubble {
+  color: #ffffff;
+  background: #15b088;
+  font-weight: 700;
+}
+
+.text-button {
+  color: #b3b3b3;
+  font-size: 13px;
+}
+
+.text-button:hover {
+  color: #15b088;
+}
+
+/* ===== Buttons (Waka Emerald & Glass Pills) ===== */
+.button {
+  min-height: 42px;
+  padding-inline: 20px;
+  border-radius: 9999px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.button-small {
+  min-height: 36px;
+  padding-inline: 16px;
+  border-radius: 9999px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.button-primary {
+  color: #ffffff;
+  background: #15b088;
+  box-shadow: none;
+}
+
+.button-primary:hover:not(:disabled) {
+  color: #ffffff;
+  background: #139f7b;
+}
+
+.button-secondary,
+.button-saved,
+.button-soft {
+  border: 1px solid hsla(0, 0%, 100%, 0.12);
+  color: #f2f2f2;
+  background: hsla(0, 0%, 100%, 0.1);
+}
+
+.button-secondary:hover:not(:disabled),
+.button-saved:hover:not(:disabled),
+.button-soft:hover:not(:disabled) {
+  border-color: hsla(0, 0%, 100%, 0.22);
+  color: #ffffff;
+  background: hsla(0, 0%, 100%, 0.18);
+}
+
+.button-saved {
+  border-color: rgba(21, 176, 136, 0.5);
+  color: #15b088;
+  background: rgba(21, 176, 136, 0.14);
+}
+
+/* ===== Main Container ===== */
+.reader-content {
+  width: min(100%, 1440px);
+  padding: 24px clamp(18px, 4.17vw, 60px) 72px;
+}
+
+.reader-content.waka-home {
+  width: 100%;
+  max-width: none;
+  padding-top: 0;
+}
+
+/* ===== Waka Hero + 3D Coverflow ===== */
+.waka-hero {
+  position: relative;
+  min-height: clamp(560px, 38vw, 700px);
+  margin-inline: calc(clamp(18px, 4.17vw, 60px) * -1);
+  padding: 52px clamp(18px, 4.17vw, 60px) 58px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #121214;
+  box-shadow: none;
+}
+
+.waka-hero::after {
+  display: none;
+}
+
+.waka-hero-backdrop {
+  position: absolute;
+  z-index: 0;
+  inset: -40px;
+  opacity: 0.56;
+  filter: blur(26px);
+  transform: scale(1.1);
+  pointer-events: none;
+}
+
+.waka-hero-backdrop .cover-image,
+.waka-hero-backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.waka-hero-vignette {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(18, 18, 20, 0.08) 0%, #121214 96%),
+    linear-gradient(90deg, #121214 14.69%, rgba(18, 18, 20, 0.34) 55%, rgba(18, 18, 20, 0.14) 100%);
+  pointer-events: none;
+}
+
+.waka-hero-inner {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  align-items: center;
+  gap: clamp(28px, 4vw, 72px);
+}
+
+.waka-hero-copy {
+  display: grid;
+  gap: 20px;
+  max-width: 860px;
+  padding: 0;
+}
+
+.waka-hero-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 22px;
+}
+
+.waka-hero-header-row h1 {
+  margin: 0;
+  color: #f2f2f2;
+  font-family: inherit;
+  font-size: clamp(40px, 4vw, 64px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.waka-genre-select {
+  position: relative;
+}
+
+.waka-genre-trigger {
+  display: inline-flex;
+  min-width: 176px;
+  height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 14px;
+  border: 1px solid hsla(0, 0%, 100%, 0.12);
+  border-radius: 8px;
+  color: #f2f2f2;
+  background: #2b2b2b;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.waka-genre-trigger:hover {
+  border-color: rgba(21, 176, 136, 0.65);
+}
+
+.waka-genre-caret {
+  color: #b3b3b3;
+  font-size: 14px;
+}
+
+.waka-genre-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(140px, 1fr));
+  gap: 4px;
+  width: min(360px, 82vw);
+  max-height: 290px;
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: #2b2b2b;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.6);
+}
+
+.waka-genre-option {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  color: #f2f2f2;
+  background: transparent;
+  font-size: 13px;
+  text-align: left;
+}
+
+.waka-genre-option:hover,
+.waka-genre-option.is-selected {
+  color: #15b088;
+  background: rgba(21, 176, 136, 0.14);
+}
+
+.waka-suggest-badge {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 11px 11px 11px 0;
+  color: #ffffff;
+  background: #4d4d4d;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+.waka-hero-featured-title {
+  margin: 0;
+  color: #f2f2f2;
+  font-family: inherit;
+  font-size: clamp(28px, 2.5vw, 38px);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.waka-hero-desc {
+  margin: 0;
+  max-width: 860px;
+  color: #d6d6da;
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.waka-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.waka-read-cta {
+  min-height: 54px;
+  padding-inline: 28px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.waka-circle-action {
+  display: inline-grid;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid hsla(0, 0%, 100%, 0.14);
+  border-radius: 50%;
+  color: #f2f2f2;
+  background: hsla(0, 0%, 100%, 0.1);
+  font-size: 21px;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.waka-circle-action:hover {
+  border-color: hsla(0, 0%, 100%, 0.28);
+  background: hsla(0, 0%, 100%, 0.2);
+}
+
+.waka-circle-action.is-saved {
+  border-color: #ff375f;
+  color: #ff375f;
+  background: rgba(255, 55, 95, 0.16);
+}
+
+/* 3D Coverflow */
+.waka-coverflow {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  min-width: 0;
+  padding-bottom: 42px;
+}
+
+.waka-coverflow-stage {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: clamp(360px, 30vw, 500px);
+  align-items: center;
+  justify-content: center;
+}
+
+.waka-coverflow-slide {
+  position: absolute;
+  display: block;
+  width: clamp(200px, 17vw, 300px);
+  aspect-ratio: 265 / 388;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: #1c1c1e;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6);
+  transition: transform 280ms ease, opacity 280ms ease, filter 280ms ease;
+}
+
+.waka-coverflow-slide .cover-image,
+.waka-coverflow-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.waka-coverflow-slide.is-center {
+  z-index: 3;
+  transform: translateX(0) scale(1);
+}
+
+.waka-coverflow-slide.is-left {
+  z-index: 2;
+  opacity: 0.78;
+  filter: brightness(0.72);
+  transform: translateX(-56%) scale(0.82);
+}
+
+.waka-coverflow-slide.is-right {
+  z-index: 2;
+  opacity: 0.78;
+  filter: brightness(0.72);
+  transform: translateX(56%) scale(0.82);
+}
+
+.waka-coverflow-slide.is-left:hover,
+.waka-coverflow-slide.is-right:hover {
+  opacity: 0.94;
+  filter: brightness(0.9);
+}
+
+.waka-coverflow-controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.waka-coverflow-arrow {
+  position: absolute;
+  top: calc(50% - 21px);
+  display: grid;
+  width: 54px;
+  height: 54px;
+  place-items: center;
+  border: 1px solid hsla(0, 0%, 100%, 0.14);
+  border-radius: 50%;
+  color: #f2f2f2;
+  background: hsla(0, 0%, 100%, 0.08);
+  font-size: 28px;
+  line-height: 1;
+  pointer-events: auto;
+}
+
+.waka-coverflow-arrow:first-child {
+  left: -28px;
+}
+
+.waka-coverflow-arrow:last-child {
+  right: -28px;
+}
+
+.waka-coverflow-arrow:hover {
+  border-color: #15b088;
+  color: #15b088;
+}
+
+.waka-coverflow-dots {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.waka-coverflow-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: hsla(0, 0%, 100%, 0.25);
+  transition: width 180ms ease, background 180ms ease;
+}
+
+.waka-coverflow-dot.is-active {
+  width: 22px;
+  background: #15b088;
+}
+
+/* ===== Home Sections ===== */
+.waka-sections {
+  display: grid;
+  gap: 56px;
+  width: 100%;
+  margin-top: 28px;
+}
+
+.waka-section {
+  min-width: 0;
+}
+
+.section-heading {
+  margin-bottom: 22px;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.section-heading h2 {
+  margin: 0;
+  color: #f2f2f2;
+  font-family: inherit;
+  font-size: clamp(20px, 2vw, 26px);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.section-link,
+.eyebrow {
+  color: #15b088;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.section-link:hover {
+  color: #2ae1a0;
+}
+
+/* Section 1: Waka 4-column horizontal cards */
+.waka-updates-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 32px 26px;
+}
+
+.waka-update-card {
+  display: grid;
+  grid-template-columns: 43% minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.waka-update-cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 265 / 388;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #1c1c1e;
+}
+
+.waka-update-cover .cover-image,
+.waka-update-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 220ms ease;
+}
+
+.waka-update-card:hover .waka-update-cover img {
+  transform: scale(1.04);
+}
+
+.waka-update-meta {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.waka-update-time,
+.waka-update-genres {
+  color: #b3b3b3;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.waka-update-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #f2f2f2;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.waka-update-title:hover {
+  color: #15b088;
+}
+
+.waka-update-chapter {
+  color: #15b088;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Book spine highlight & corner badges */
+.book-border {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(2, 0, 36, 0.39),
+    rgba(0, 0, 0, 0.5) 1.83%,
+    hsla(0, 0%, 100%, 0.36) 3.21%,
+    rgba(0, 0, 0, 0.33) 4.72%,
+    rgba(247, 254, 255, 0.28) 9.84%,
+    hsla(0, 0%, 100%, 0) 47.85%
+  );
+}
+
+/* ===== Category Pills ===== */
+.category-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.home-category-pills {
+  margin-bottom: 22px;
+}
+
+.category-pill {
+  min-height: 36px;
+  padding: 0 15px;
+  border: 1px solid hsla(0, 0%, 100%, 0.1);
+  border-radius: 9999px;
+  color: #f2f2f2;
+  background: #2b2b2b;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.category-pill:hover,
+.category-pill.is-selected {
+  border-color: #15b088;
+  color: #ffffff;
+  background: #15b088;
+}
+
+/* ===== Top 10 Rank Carousel ===== */
+.waka-rank-carousel {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(195px, 238px);
+  gap: 28px;
+  overflow-x: auto;
+  padding-bottom: 10px;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.waka-rank-card {
+  display: grid;
+  gap: 10px;
+}
+
+.waka-rank-cover-link {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 265 / 388;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #1c1c1e;
+}
+
+.waka-rank-cover-link .cover-image,
+.waka-rank-cover-link img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 220ms ease;
+}
+
+.waka-rank-card:hover .waka-rank-cover-link img {
+  transform: scale(1.04);
+}
+
+.waka-rank-overlay {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 155px;
+  border-radius: 0 0 12px 12px;
+  pointer-events: none;
+}
+
+.bg-rank-1 {
+  background: linear-gradient(180deg, rgba(255, 55, 95, 0), rgba(255, 55, 95, 0.72));
+}
+
+.bg-rank-2 {
+  background: linear-gradient(180deg, rgba(109, 174, 67, 0), rgba(109, 174, 67, 0.72));
+}
+
+.bg-rank-3 {
+  background: linear-gradient(180deg, rgba(255, 204, 0, 0), rgba(255, 204, 0, 0.72));
+}
+
+.bg-rank-default {
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.6), transparent);
+}
+
+.label-rank {
+  position: absolute;
+  bottom: -6px;
+  left: 10px;
+  z-index: 3;
+  font-size: clamp(90px, 8vw, 136px);
+  font-weight: 700;
+  line-height: 0.9;
+  background: linear-gradient(180deg, #fff 16.82%, hsla(0, 0%, 100%, 0.08) 96.58%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0.6px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+}
+
+.waka-rank-title {
+  margin-top: 2px;
+}
+
+.waka-rank-submeta {
+  color: #999999;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.waka-ranking-heading {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+}
+
+.waka-ranking-header-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.waka-ranking-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9999px;
+  background: #1c1c1e;
+}
+
+.waka-ranking-tab {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9999px;
+  color: #b3b3b3;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  transition: color 150ms ease, background 150ms ease;
+}
+
+.waka-ranking-tab:hover {
+  color: #f2f2f2;
+}
+
+.waka-ranking-tab.is-active {
+  color: #ffffff;
+  background: #15b088;
+}
+
+.waka-subsection {
+  margin-top: 32px;
+}
+
+.waka-subsection-title {
+  margin-bottom: 16px;
+  color: #f2f2f2;
+  font-size: 18px;
+  font-weight: 500;
+}
+
+/* ===== Portrait Comic Card (Waka borderless style) ===== */
+.comic-grid,
+.waka-portrait-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 28px 24px;
+}
+
+.comic-card {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: transform 180ms ease;
+}
+
+.comic-card:hover {
+  border-color: transparent;
+  box-shadow: none;
+  transform: translateY(-4px);
+}
+
+.comic-card-cover-link {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #1c1c1e;
+}
+
+.comic-card-cover {
+  aspect-ratio: 265 / 388;
+}
+
+.comic-card-cover img {
+  transition: transform 220ms ease;
+}
+
+.comic-card:hover .comic-card-cover img {
+  transform: scale(1.04);
+}
+
+.comic-status-tag {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: auto;
+  z-index: 2;
+  padding: 5px 11px;
+  border: 0;
+  border-bottom: 3px solid hsla(0, 0%, 100%, 0.16);
+  border-radius: 0 12px;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.comic-status-tag.is-free {
+  background: linear-gradient(270deg, #029568, #2ae1a0);
+}
+
+.comic-status-tag.is-ongoing {
+  background: linear-gradient(270deg, #0244fa, #7aa8fe 125%);
+}
+
+.comic-status-tag.is-member {
+  background: linear-gradient(270deg, #fb3a1a, #ebb004);
+}
+
+.comic-card-copy {
+  display: grid;
+  gap: 5px;
+  padding: 11px 2px 2px;
+}
+
+.comic-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #f2f2f2;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 21px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.comic-card-title:hover {
+  color: #15b088;
+}
+
+.comic-card-author,
+.comic-card-meta,
+.muted-copy {
+  color: #999999;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.rating-mark,
+.detail-rating b {
+  color: #ffcc00;
+  font-weight: 600;
+}
+
+/* ===== Waka Gradient Showcase Block ===== */
+.waka-gradient-block {
+  padding: clamp(28px, 4vw, 52px) clamp(20px, 3vw, 40px);
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 8% 0%, rgba(235, 76, 86, 0.44), transparent 44%),
+    radial-gradient(circle at 92% 14%, rgba(255, 55, 95, 0.34), transparent 48%),
+    linear-gradient(135deg, #2d1b46 0%, #4b256e 52%, #592052 100%);
+}
+
+.waka-split-row {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.waka-split-intro {
+  display: flex;
+  width: 210px;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.waka-split-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 14px;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 24px;
+}
+
+.waka-split-intro h2 {
+  margin: 0;
+  color: #f2f2f2;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.waka-split-more {
+  color: #f2f2f2;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.waka-split-more:hover {
+  color: #ffcc00;
+}
+
+.waka-horizontal-cards {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(175px, 215px);
+  gap: 22px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.home-section,
+.home-side-card,
+.detail-panel,
+.detail-side-card {
+  padding: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  background: #1c1c1e;
+  box-shadow: none;
+}
+
+.side-card-heading {
+  gap: 12px;
+}
+
+.side-card-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: #15b088;
+  background: rgba(21, 176, 136, 0.14);
+  font-size: 16px;
+}
+
+.side-card-heading strong {
+  color: #f2f2f2;
+  font-size: 15px;
+}
+
+.side-card-heading small,
+.side-card-note {
+  color: #b3b3b3;
+  font-size: 12px;
+}
+
+.side-card-note {
+  color: #15b088;
+}
+
+.continue-card {
+  border-color: rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: #242426;
+}
+
+.continue-copy strong {
+  color: #f2f2f2;
+  font-size: 14px;
+}
+
+.continue-copy span {
+  color: #b3b3b3;
+  font-size: 12px;
+}
+
+/* Floating Waka Bot AI Widget & Popup */
+.waka-ai-widget {
+  position: fixed;
+  z-index: 45;
+  right: 24px;
+  bottom: 24px;
+  display: grid;
+  justify-items: end;
+  gap: 12px;
+}
+
+.waka-ai-popup {
+  width: min(410px, calc(100vw - 24px));
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  background: #1c1c1e;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+.waka-floating-ai {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 9999px;
+  color: #ffffff;
+  background: #15b088;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 150ms ease, transform 150ms ease;
+}
+
+.waka-floating-ai:hover {
+  background: #139f7b;
+  transform: translateY(-2px);
+}
+
+.waka-floating-ai.is-open {
+  background: #2b2b2b;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+/* ===== Comic Detail Page (Waka 3-column + Ambient Emerald Glow) ===== */
+.waka-detail-page {
+  position: relative;
+}
+
+.waka-detail-glow {
+  position: absolute;
+  z-index: 0;
+  top: -40px;
+  left: 5%;
+  width: min(760px, 80vw);
+  height: 440px;
+  opacity: 0.45;
+  background: linear-gradient(180deg, #16b68e -16.8%, #0b5b47 117.58%);
+  filter: blur(150px);
+  pointer-events: none;
+}
+
+.waka-detail-page > * {
+  position: relative;
+  z-index: 1;
+}
+
+.waka-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  color: #b3b3b3;
+  font-size: 13px;
+}
+
+.waka-breadcrumb a:hover {
+  color: #15b088;
+}
+
+.waka-detail-hero {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  gap: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.waka-detail-cover {
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55);
+}
+
+.waka-detail-cover .detail-cover {
+  aspect-ratio: 265 / 388;
+}
+
+.detail-cover-rating {
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: #ffcc00;
+  background: rgba(18, 18, 20, 0.85);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.waka-detail-copy {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.waka-detail-copy h1 {
+  margin: 0;
+  color: #f2f2f2;
+  font-family: inherit;
+  font-size: clamp(26px, 3vw, 36px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.waka-detail-rating-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #b3b3b3;
+  font-size: 14px;
+}
+
+.waka-detail-rating-row strong {
+  color: #f2f2f2;
+  font-size: 16px;
+}
+
+.waka-stars {
+  color: #ffcc00;
+  letter-spacing: 2px;
+}
+
+.waka-trend-pill {
+  display: inline-flex;
+  width: fit-content;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 6px;
+  border-radius: 9999px;
+  color: #ff6b86;
+  background: rgba(255, 55, 95, 0.14);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.waka-trend-badge {
+  padding: 4px 10px;
+  border-radius: 9999px;
+  color: #ffffff;
+  background: #ff375f;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.waka-detail-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 24px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.waka-detail-meta-grid div {
+  display: grid;
+  gap: 4px;
+}
+
+.waka-detail-meta-grid span {
+  color: #999999;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.waka-detail-meta-grid strong {
+  color: #f2f2f2;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.waka-detail-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.waka-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.waka-detail-actions .button {
+  min-height: 44px;
+  padding-inline: 22px;
+  font-size: 15px;
+}
+
+.waka-detail-synopsis {
+  margin-top: 6px;
+}
+
+.waka-detail-synopsis p {
+  margin: 0;
+  color: #d6d6da;
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+.waka-detail-synopsis p.is-clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.waka-expand-link {
+  margin-top: 4px;
+  padding: 0;
+  color: #15b088;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Promo sidebar card matching Waka Sồi card */
+.waka-promo-card {
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #ff7a00, #ff2a55);
+  color: #ffffff;
+}
+
+.waka-promo-header {
+  padding: 12px 16px 8px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.waka-promo-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: #121214;
+}
+
+.waka-promo-inner strong {
+  display: block;
+  color: #15b088;
+  font-size: 14px;
+}
+
+.waka-promo-inner small {
+  color: #b3b3b3;
+  font-size: 12px;
+}
+
+.waka-promo-footer {
+  padding: 10px 16px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+}
+
+/* Chapter list & detail cards */
+.detail-panel .section-heading h2,
+.detail-side-card h2 {
+  color: #f2f2f2;
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.chapter-list {
+  border-color: rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: #1c1c1e;
+}
+
+.chapter-row {
+  min-height: 54px;
+  padding: 10px 16px;
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #f2f2f2;
+  font-size: 14px;
+}
+
+.chapter-row:hover {
+  background: rgba(21, 176, 136, 0.1);
+}
+
+.chapter-row-number,
+.chapter-row-title {
+  color: #f2f2f2;
+  font-size: 14px;
+}
+
+.chapter-row-pages,
+.chapter-row-date,
+.chapter-count {
+  color: #b3b3b3;
+  font-size: 13px;
+}
+
+.waka-chapter-read-pill {
+  padding: 5px 12px;
+  border-radius: 9999px;
+  color: #ffffff;
+  background: #15b088;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.detail-metric {
+  font-size: 14px;
+}
+
+.detail-metric span {
+  color: #b3b3b3;
+}
+
+.detail-metric strong {
+  color: #f2f2f2;
+}
+
+.recommendation-row {
+  font-size: 14px;
+}
+
+.recommendation-row strong {
+  color: #f2f2f2;
+  font-size: 14px;
+}
+
+.recommendation-row small {
+  color: #b3b3b3;
+  font-size: 12px;
+}
+
+/* ===== Sub-pages (Search, Updates, Library, Profile, AniList, Reading) ===== */
+.page-intro,
+.updates-intro {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  color: #f2f2f2;
+  background:
+    radial-gradient(circle at 90% 15%, rgba(21, 176, 136, 0.22), transparent 40%),
+    linear-gradient(125deg, #1c1c1e, #121214 75%);
+}
+
+.page-intro h1,
+.updates-intro h1,
+.history-intro h1 {
+  color: #f2f2f2;
+  font-family: inherit;
+  font-size: clamp(26px, 3vw, 38px);
+}
+
+.page-intro h1 span {
+  color: #15b088;
+}
+
+.page-intro p {
+  color: #b3b3b3;
+  font-size: 15px;
+}
+
+.filter-panel {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  background: #1c1c1e;
+}
+
+.filter-panel label,
+.auth-form label,
+.profile-form label {
+  color: #f2f2f2;
+  font-size: 13px;
+}
+
+.filter-panel input,
+.filter-panel select,
+.auth-form input,
+.profile-form input,
+.profile-form textarea {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  color: #f2f2f2;
+  background-color: #2b2b2b;
+  font-size: 14px;
+}
+
+.filter-panel input::placeholder,
+.auth-form input::placeholder,
+.profile-form input::placeholder,
+.profile-form textarea::placeholder {
+  color: #999999;
+}
+
+.filter-panel input:focus,
+.filter-panel select:focus,
+.auth-form input:focus,
+.profile-form input:focus,
+.profile-form textarea:focus {
+  border-color: #15b088;
+  background-color: #2b2b2b;
+  box-shadow: 0 0 0 3px rgba(21, 176, 136, 0.16);
+}
+
+.updates-tabs a,
+.updates-tabs button,
+.updates-view-toggle button {
+  font-size: 13px;
+}
+
+.updates-tabs .is-selected,
+.updates-view-toggle .is-selected {
+  border-color: #15b088;
+  color: #ffffff;
+  background: #15b088;
+}
+
+.library-card,
+.bookmark-grid .library-card {
+  border-color: rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: #1c1c1e;
+}
+
+.bookmark-grid .library-cover {
+  aspect-ratio: 265 / 388;
+}
+
+.bookmark-grid .library-title,
+.library-title {
+  color: #f2f2f2;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.bookmark-grid .library-card-copy p,
+.library-card-copy p {
+  color: #b3b3b3;
+  font-size: 13px;
+}
+
+.bookmark-grid .library-card-actions .button,
+.bookmark-grid .remove-button {
+  font-size: 13px;
+}
+
+.profile-header-card {
+  border-color: rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  background: #1c1c1e;
+}
+
+.profile-header-copy h1 {
+  font-family: inherit;
+  font-size: 24px;
+}
+
+/* Reading Chapter Page */
+.reading-page-shell {
+  background: #121214;
+}
+
+.reading-toolbar {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  background: rgba(18, 18, 20, 0.94);
+}
+
+.reader-controls {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  background: rgba(28, 28, 30, 0.94);
+}
+
+.reader-control-button {
+  border-radius: 9999px;
+  font-size: 13px;
+}
+
+.reader-control-button:hover:not(:disabled) {
+  border-color: #15b088;
+  color: #15b088;
+}
+
+/* ===== Footer (Waka Multi-column) ===== */
+.waka-footer {
+  display: grid;
+  gap: 32px;
+  margin-top: 48px;
+  padding: 48px clamp(18px, 4.17vw, 60px) 32px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  color: #999999;
+  background: #121214;
+  font-size: 14px;
+}
+
+.waka-footer-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 1.6fr) repeat(4, minmax(140px, 1fr));
+  gap: 32px;
+  width: min(100%, 1320px);
+  margin: 0 auto;
+}
+
+.waka-footer-brand {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.waka-footer-tagline {
+  margin: 0;
+  color: #b3b3b3;
+  font-size: 14px;
+}
+
+.waka-footer-contact {
+  display: grid;
+  gap: 4px;
+  color: #999999;
+  font-size: 13px;
+}
+
+.waka-footer-qr-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.waka-footer-qr {
+  width: 78px;
+  padding: 5px;
+  border: 2px solid #15b088;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.waka-footer-qr img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+
+.waka-footer-badges {
+  display: grid;
+  gap: 8px;
+}
+
+.waka-footer-badge {
+  padding: 7px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  color: #f2f2f2;
+  background: #1c1c1e;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.waka-footer-badge:hover {
+  border-color: #15b088;
+  color: #15b088;
+}
+
+.waka-footer-col {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.waka-footer-col h3 {
+  margin: 0 0 4px;
+  color: #f2f2f2;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.waka-footer-col a {
+  color: #999999;
+  font-size: 14px;
+}
+
+.waka-footer-col a:hover {
+  color: #b3b3b3;
+}
+
+.waka-footer-bottom {
+  width: min(100%, 1320px);
+  margin: 0 auto;
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  color: #777777;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.waka-footer-bottom p {
+  margin: 0;
+}
+
+/* ===== Auth Pages & Modal (Waka Dark + Emerald) ===== */
+.auth-page,
+.password-reset-page {
+  background:
+    radial-gradient(ellipse at 15% 15%, rgba(21, 176, 136, 0.14), transparent 40%),
+    #121214;
+}
+
+.auth-showcase {
+  background: linear-gradient(135deg, #1c1c1e, #121214);
+}
+
+.auth-card {
+  border-color: rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
+  background: #1c1c1e;
+  box-shadow: 0 24px 65px rgba(0, 0, 0, 0.5);
+}
+
+.auth-card h1 {
+  color: #f2f2f2;
+  font-family: inherit;
+}
+
+.auth-intro,
+.auth-switch,
+.auth-footer {
+  color: #b3b3b3;
+}
+
+.auth-switch a,
+.auth-footer a {
+  color: #15b088;
+}
+
+.auth-dialog-page {
+  position: fixed;
+  z-index: 200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 24px;
+  isolation: isolate;
+  background: transparent;
+}
+
+.auth-dialog-backdrop {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.auth-dialog {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: min(100%, 940px);
+  max-height: min(90vh, 820px);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  background: #1c1c1e;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65);
+}
+
+.auth-dialog--login {
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+}
+
+.auth-dialog--register {
+  width: min(100%, 520px);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.auth-dialog-close {
+  position: absolute;
+  z-index: 5;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+  padding: 0;
+  color: #f2f2f2;
+  background: rgba(18, 18, 20, 0.72);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.auth-dialog-close:hover {
+  color: #ffffff;
+  background: #2b2b2b;
+}
+
+.auth-login-qr-panel {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  justify-items: center;
+  gap: 18px;
+  padding: 42px 28px;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(155deg, #222226, #18181b 78%);
+  text-align: center;
+}
+
+.auth-login-qr-panel h2 {
+  margin: 0;
+  color: #f2f2f2;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.auth-login-qr-frame {
+  width: min(100%, 220px);
+  padding: 8px;
+  border: 2px solid #15b088;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.auth-login-qr-frame img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+
+.auth-login-qr-panel p {
+  max-width: 265px;
+  margin: 0;
+  color: #b3b3b3;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.auth-dialog .auth-form-column {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  align-content: center;
+  justify-items: stretch;
+  overflow-y: auto;
+  padding: 34px clamp(22px, 4vw, 42px) 20px;
+  background: #1c1c1e;
+}
+
+.auth-dialog .auth-card {
+  width: min(100%, 460px);
+  margin: 0 auto;
+  padding: 10px 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.auth-dialog .auth-form {
+  gap: 14px;
+}
+
+.auth-dialog .auth-form input:not([type="checkbox"]) {
+  min-height: 46px;
+  border-color: rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: #2b2b2b;
+  font-size: 14px;
+}
+
+.auth-dialog .auth-form input:not([type="checkbox"]):focus {
+  border-color: #15b088;
+  box-shadow: 0 0 0 3px rgba(21, 176, 136, 0.16);
+}
+
+.auth-dialog .auth-checkbox,
+.auth-dialog .auth-remember-row {
+  color: #d6d6da !important;
+  font-size: 12px !important;
+}
+
+.auth-dialog .auth-checkbox a,
+.auth-dialog .auth-remember-row a {
+  color: #15b088;
+}
+
+.auth-dialog .auth-social-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.auth-dialog .auth-social-actions button {
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+  color: #f2f2f2;
+  background: #2b2b2b;
+  font-size: 13px;
+}
+
+.auth-dialog .auth-social-actions button:hover {
+  border-color: #15b088;
+  background: #303032;
+}
+
+.auth-dialog .auth-footer {
+  flex-wrap: wrap;
+  margin-top: 14px;
+  color: #999999;
+  font-size: 12px;
+}
+
+/* ===== Errors, Empty States & Notices ===== */
+.reader-error,
+.reader-empty {
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #f2f2f2;
+  background: #1c1c1e;
+}
+
+.reader-empty h2 {
+  color: #f2f2f2;
+}
+
+.inline-notice {
+  border-color: rgba(255, 204, 0, 0.32);
+  color: #ffe27b;
+  background: rgba(255, 204, 0, 0.08);
+  font-size: 13px;
+}
+
+/* ===== Creator Workspace Alignment ===== */
+.workspace-shell:not(.workspace-shell--admin) {
+  background: #121214;
+}
+
+.workspace-shell:not(.workspace-shell--admin) .workspace-sidebar,
+.workspace-shell:not(.workspace-shell--admin) .workspace-topbar {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: #1a1a1c;
+}
+
+.workspace-shell:not(.workspace-shell--admin) .workspace-nav-link:hover,
+.workspace-shell:not(.workspace-shell--admin) .workspace-nav-link.is-active {
+  color: #15b088;
+  background: rgba(21, 176, 136, 0.12);
+}
+
+.workspace-shell:not(.workspace-shell--admin) .workspace-nav-link.is-active {
+  box-shadow: inset 3px 0 #15b088;
+}
+
+/* ===== AniList Catalog / Reader Alignment ===== */
+.waka-catalog-filters {
+  grid-template-columns: minmax(0, 1.4fr) minmax(180px, 0.7fr) auto;
+}
+
+.waka-catalog-filters select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  color: #f2f2f2;
+  background: #2b2b2b;
+  font-size: 14px;
+}
+
+.anilist-search-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin: 22px 0 30px;
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  background: #1c1c1e;
+}
+
+.anilist-search-form label {
+  display: grid;
+  gap: 7px;
+  color: #f2f2f2;
+  font-size: 13px;
+}
+
+.anilist-search-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  color: #f2f2f2;
+  background: #2b2b2b;
+  font-size: 14px;
+}
+
+.anilist-search-form input:focus {
+  border-color: #15b088;
+  outline: 2px solid rgba(21, 176, 136, 0.2);
+}
+
+.anilist-results .section-heading > a {
+  color: #15b088;
+  font-size: 13px;
+}
+
+.anilist-card .comic-card-meta > span:first-child {
+  color: #15b088;
+}
+
+.anilist-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 24px;
+  color: #b3b3b3;
+}
+
+.anilist-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+
+.anilist-facts > div {
+  display: grid;
+  gap: 5px;
+}
+
+.anilist-facts span {
+  color: #999999;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+.anilist-facts strong {
+  color: #f2f2f2;
+  font-size: 14px;
+}
+
+.anilist-detail-hero .detail-summary {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+
+.anilist-attribution {
+  margin: 14px 0;
+  color: #999999;
+  font-size: 12px;
+}
+
+.mangadex-section {
+  margin-top: 18px;
+}
+
+.mangadex-chapter-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.mangadex-chapter-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 64px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  color: #f2f2f2;
+  background: #1c1c1e;
+}
+
+.mangadex-chapter-link div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mangadex-chapter-link div span {
+  overflow: hidden;
+  color: #b3b3b3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mangadex-chapter-link > span {
+  flex: 0 0 auto;
+  color: #15b088;
+  font-size: 13px;
+}
+
+.mangadex-attribution {
+  margin: 14px 0 0;
+  color: #999999;
+  font-size: 12px;
+}
+
+.mangadex-empty-state {
+  margin: 14px 0;
+  color: var(--muted);
+}
+
+.mangadex-empty-state a {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--accent);
+}
+
+.mangadex-reader {
+  min-height: 100vh;
+  background: #121214;
+}
+
+.mangadex-reader-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 68px;
+  padding: 10px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(18, 18, 20, 0.94);
+}
+
+.mangadex-reader-toolbar > div:nth-child(2) {
+  display: grid;
+  text-align: center;
+}
+
+.mangadex-reader-toolbar > div:nth-child(2) span {
+  color: #b3b3b3;
+  font-size: 13px;
+}
+
+.mangadex-reader-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.mangadex-pages {
+  display: grid;
+  justify-items: center;
+  padding: 12px 0 24px;
+}
+
+.mangadex-pages img {
+  display: block;
+  max-width: min(100%, 980px);
+  height: auto;
+  background: #1c1c1e;
+}
+
+/* ===== Responsive Breakpoints ===== */
+@media (max-width: 1180px) {
+  .waka-updates-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .comic-grid,
+  .waka-portrait-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .waka-footer-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .waka-hero {
+    min-height: 0;
+  }
+
+  .waka-hero-inner {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .waka-hero-copy {
+    max-width: none;
+  }
+
+  .waka-coverflow-stage {
+    height: clamp(340px, 48vw, 440px);
+  }
+
+  .waka-coverflow-slide {
+    width: clamp(190px, 28vw, 260px);
+  }
+
+  .waka-split-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .waka-split-intro {
+    width: auto;
+    flex-direction: row;
+    justify-content: space-between;
+    text-align: left;
+  }
+
+  .waka-detail-hero {
+    grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+
+@media (max-width: 820px) {
+  .reader-topbar {
+    height: auto;
+    min-height: 66px;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    padding: 10px 18px;
+  }
+
+  .reader-topbar > .brand {
+    order: 0;
+  }
+
+  .topbar-account {
+    order: 3;
+    margin-left: auto;
+  }
+
+  .topbar-actions {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .reader-nav {
+    order: 4;
+    flex: 1 1 100%;
+    min-height: 36px;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .reader-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .reader-nav-link {
+    min-height: 34px;
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+
+  .comic-grid,
+  .waka-portrait-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .reader-more-dropdown {
+    position: fixed;
+    top: 103px;
+    right: 12px;
+  }
+}
+
+@media (max-width: 720px) {
+  .auth-dialog-page {
+    padding: 12px;
+  }
+
+  .auth-dialog {
+    width: min(100%, 520px);
+    max-height: calc(100vh - 24px);
+    border-radius: 17px;
+  }
+
+  .auth-dialog--login {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auth-login-qr-panel {
+    grid-template-columns: 90px minmax(0, 1fr);
+    justify-items: start;
+    gap: 5px 15px;
+    padding: 18px 20px 0;
+    border-right: 0;
+    background: transparent;
+    text-align: left;
+  }
+
+  .auth-login-qr-panel h2 {
+    grid-column: 2;
+    align-self: end;
+    font-size: 15px;
+  }
+
+  .auth-login-qr-frame {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 90px;
+    padding: 4px;
+    border-radius: 8px;
+  }
+
+  .auth-login-qr-panel p {
+    grid-column: 2;
+    align-self: start;
+    font-size: 12px;
+  }
+
+  .waka-detail-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .waka-detail-cover {
+    max-width: 240px;
+  }
+}
+
+@media (max-width: 600px) {
+  .reader-topbar {
+    gap: 6px 10px;
+    padding: 10px 14px 6px;
+  }
+
+  .topbar-actions {
+    gap: 4px;
+  }
+
+  .button-membership {
+    width: 34px;
+    min-height: 34px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .button-membership > span:last-child {
+    display: none;
+  }
+
+  .topbar-account > .logout-button {
+    display: none;
+  }
+
+  .reader-content {
+    padding: 16px 14px 48px;
+  }
+
+  .waka-hero {
+    min-height: 0;
+    margin-inline: -14px;
+    padding: 24px 14px 32px;
+  }
+
+  .waka-hero-inner {
+    gap: 20px;
+  }
+
+  .waka-hero-header-row {
+    gap: 12px;
+  }
+
+  .waka-hero-header-row h1 {
+    font-size: clamp(34px, 8vw, 44px);
+  }
+
+  .waka-hero-featured-title {
+    font-size: 25px;
+  }
+
+  .waka-hero-desc {
+    font-size: 14px;
+  }
+
+  .waka-coverflow {
+    padding-bottom: 36px;
+  }
+
+  .waka-coverflow-stage {
+    height: clamp(280px, 78vw, 360px);
+  }
+
+  .waka-coverflow-slide {
+    width: clamp(165px, 42vw, 220px);
+  }
+
+  .waka-coverflow-arrow {
+    top: calc(50% - 18px);
+    width: 40px;
+    height: 40px;
+    font-size: 23px;
+  }
+
+  .waka-coverflow-arrow:first-child {
+    left: -8px;
+  }
+
+  .waka-coverflow-arrow:last-child {
+    right: -8px;
+  }
+
+  .waka-coverflow-dot {
+    width: 6px;
+    height: 6px;
+  }
+
+  .waka-coverflow-dot.is-active {
+    width: 16px;
+  }
+
+  .waka-updates-grid {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .comic-grid,
+  .waka-portrait-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+
+  .waka-footer-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 24px 16px;
+  }
+
+  .waka-footer-brand {
+    grid-column: 1 / -1;
+  }
+
+  .waka-ai-widget {
+    right: 12px;
+    bottom: 12px;
+  }
+
+  .waka-floating-ai {
+    height: 40px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+
+  .anilist-search-form,
+  .waka-catalog-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mangadex-chapter-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chapter-row {
+    grid-template-columns: 82px minmax(0, 1fr) auto;
+  }
+
+  .chapter-row-pages,
+  .chapter-row-date {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comic-card,
+  .waka-coverflow-slide {
+    transition: none;
+  }
+}

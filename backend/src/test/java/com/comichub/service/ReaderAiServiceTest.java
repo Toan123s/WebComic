@@ -122,6 +122,30 @@ class ReaderAiServiceTest {
     }
 
     @Test
+    void categorySynonymRequestMatchesCatalogDirectlyWithoutCallingAi() {
+        Category romance = new Category();
+        romance.setId(9);
+        romance.setName("Lãng mạn");
+        Comic romanceComic = comic(21L);
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of(romance));
+        when(comicRepository.searchPublished(
+                eq("PUBLISHED"), eq(null), eq(9), eq(null), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(romanceComic)));
+        when(comicMapper.toSummaryResponse(romanceComic)).thenReturn(summary(21L));
+
+        ReaderAiChatResponse response = readerAiService.chat(
+                new ReaderAiChatRequest(
+                        "tim cho toi truyen tinh cam hay nhat", List.of()));
+
+        assertTrue(response.reply().contains("Lãng mạn"));
+        assertEquals(List.of(21L),
+                response.recommendations().stream()
+                        .map(ComicSummaryResponse::id)
+                        .toList());
+        verifyNoInteractions(chatClientBuilderProvider);
+    }
+
+    @Test
     void categoryRequestWithoutPublishedMatchesExplainsTheCatalogIsEmptyForThatCategory() {
         Category humor = new Category();
         humor.setId(7);

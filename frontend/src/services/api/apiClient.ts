@@ -201,6 +201,9 @@ export function getApiErrorMessage(error: unknown): string {
       if (typeof details.message === 'string') return details.message
       if (typeof details.title === 'string') return details.title
     }
+    if (error.code === 'ECONNABORTED') {
+      return 'Yêu cầu phản hồi quá lâu. Vui lòng thử lại.'
+    }
     if (!error.response) return 'Không thể kết nối máy chủ. Hãy thử lại sau.'
     switch (error.response.status) {
       case 401:
@@ -214,7 +217,8 @@ export function getApiErrorMessage(error: unknown): string {
       case 500:
       case 502:
       case 503:
-        return 'Dịch vụ đang gặp sự cố hoặc chưa được cấu hình. Vui lòng thử lại sau.'
+      case 504:
+        return 'Dịch vụ đang gặp sự cố hoặc phản hồi chậm. Vui lòng thử lại sau.'
     }
   }
   return 'Đã có lỗi xảy ra. Vui lòng thử lại.'

@@ -2891,12 +2891,6 @@
   color: #ff8b67;
 }
 
-.home-sidebar {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-
 .home-side-card,
 .detail-side-card {
   min-width: 0;
@@ -3004,45 +2998,6 @@
   border-radius: 6px;
   color: #777982;
   background: #2a2c32;
-}
-
-.side-section-heading {
-  margin-bottom: 10px;
-}
-
-.side-section-heading .section-heading h2,
-.side-section-heading h2 {
-  font-size: 13px;
-}
-
-.side-continue-list {
-  grid-template-columns: 1fr;
-  gap: 7px;
-}
-
-.side-continue-list .continue-card {
-  gap: 8px;
-  padding: 7px;
-  border-color: #292b31;
-  border-radius: 7px;
-  background: #202228;
-}
-
-.side-continue-list .continue-card .cover-image {
-  width: 37px;
-  height: 48px;
-  border-radius: 4px;
-  font-size: 14px;
-}
-
-.side-continue-list .continue-copy strong {
-  color: #e4e4e9;
-  font-size: 8px;
-}
-
-.side-continue-list .continue-copy span {
-  color: #a0a1aa;
-  font-size: 7px;
 }
 
 .category-pills {
@@ -4583,10 +4538,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .home-sidebar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .comic-detail-layout {
     grid-template-columns: 1fr;
   }
@@ -4709,7 +4660,6 @@
     gap: 8px;
   }
 
-  .home-sidebar,
   .comic-detail-sidebar {
     grid-template-columns: 1fr;
   }

@@ -799,6 +799,17 @@ PUT    /api/comics/{id}
 DELETE /api/comics/{id}
 ```
 
+## AniList metadata
+
+```text
+GET /api/anilist/media?search={title}&page=1&perPage=24
+GET /api/anilist/media/{id}
+```
+
+AniList is used for manga metadata and catalog discovery only. Chapter pages are
+not provided by AniList; ComicHub's existing reader continues to use its own
+published chapter data.
+
 ## Category
 
 ```text

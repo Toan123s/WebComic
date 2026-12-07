@@ -6,7 +6,13 @@ import { getApiErrorMessage } from '../../services/api/apiClient'
 import { getPostLoginPath, getRoleHomePath } from '../../utils/authRoutes'
 import { SocialLoginButtons } from '../../components/auth/SocialLoginButtons'
 
-export function LoginPage() {
+export function LoginPage({
+  onClose,
+  onSwitchToRegister,
+}: {
+  onClose?: () => void
+  onSwitchToRegister?: () => void
+} = {}) {
   const { isAuthenticated, login, session } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
@@ -23,7 +29,7 @@ export function LoginPage() {
     && location.state.registered === true,
   )
 
-  if (isAuthenticated) {
+  if (isAuthenticated && !onClose) {
     return <Navigate replace to={getRoleHomePath(session?.roles ?? [])} />
   }
 
@@ -40,6 +46,7 @@ export function LoginPage() {
       const fromPath = state?.from?.pathname
       const postLoginPath = getPostLoginPath(newSession, fromPath)
       const search = postLoginPath === fromPath ? state?.from?.search ?? '' : ''
+      onClose?.()
       navigate(`${postLoginPath}${search}`, { replace: true })
     } catch (requestError) {
       setError(getApiErrorMessage(requestError))
@@ -49,10 +56,10 @@ export function LoginPage() {
   }
 
   return (
-    <AuthShowcase>
+    <AuthShowcase mode="login" onClose={onClose}>
       <section className="auth-card">
         <div className="auth-card-heading">
-          <div><h1>Chào mừng trở lại!</h1><p className="auth-intro">Đăng nhập để tiếp tục hành trình đọc truyện của bạn.</p></div>
+          <div><h1>Đăng nhập</h1><p className="auth-intro">Chọn phương thức đăng nhập để tiếp tục đọc truyện trên ComicHub.</p></div>
           <span className="auth-lock" aria-hidden="true">▣</span>
         </div>
         {registered && (
@@ -103,7 +110,18 @@ export function LoginPage() {
         <div className="auth-divider"><span>HOẶC TIẾP TỤC QUA</span></div>
         <SocialLoginButtons />
         <p className="auth-switch">
-          Chưa có tài khoản? <Link to="/register">Đăng ký Reader</Link>
+          Chưa có tài khoản?{' '}
+          <Link
+            onClick={(event) => {
+              if (onSwitchToRegister) {
+                event.preventDefault()
+                onSwitchToRegister()
+              }
+            }}
+            to="/register"
+          >
+            Đăng ký Reader
+          </Link>
           {' · '} <Link to="/register/creator">Đăng ký Creator</Link>
         </p>
       </section>

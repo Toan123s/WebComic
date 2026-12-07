@@ -31,13 +31,32 @@ export function PaymentResultPage() {
         return
       }
       try {
-        const deadline = Date.now() + 30_000
+        const deadline = Date.now() + 60_000
+        let reconciliationAttemptAt = 0
         let currentOrder: PaymentOrderStatus
         do {
           currentOrder = await subscriptionApi.getOrder(txnRef)
           if (!active) return
           setOrder(currentOrder)
-          if (currentOrder.status !== 'PENDING' || Date.now() >= deadline) break
+          if (currentOrder.status !== 'PENDING') break
+
+          if (Date.now() - reconciliationAttemptAt >= 8_000) {
+            reconciliationAttemptAt = Date.now()
+            try {
+              const reconciliation = await subscriptionApi.checkVnPayStatus(txnRef)
+              if (!active) return
+              currentOrder = reconciliation.order
+              setOrder(reconciliation.order)
+              setReconciliationMessage(reconciliation.message)
+              if (currentOrder.status === 'PAID' && currentOrder.planCode === 'CREATOR') {
+                await refreshCurrentSession()
+              }
+              if (currentOrder.status !== 'PENDING') break
+            } catch (reconciliationError) {
+              if (active) setError(getApiErrorMessage(reconciliationError))
+            }
+          }
+          if (Date.now() >= deadline) break
           await new Promise((resolve) => window.setTimeout(resolve, 2_000))
         } while (active)
 
@@ -96,7 +115,9 @@ export function PaymentResultPage() {
       <section className="payment-result__card" aria-live="polite">
         <p className="subscription-page__eyebrow">KẾT QUẢ THANH TOÁN</p>
         <h1>
-          {checking && status === 'pending'
+          {!isAuthenticated && txnRef
+            ? 'Cần đăng nhập để xác nhận thanh toán'
+            : checking && status === 'pending'
             ? 'Đang cập nhật trạng thái từ VNPay...'
             : status === 'pending' && confirmationTimedOut
               ? 'Chưa nhận được xác nhận từ VNPay'
@@ -111,10 +132,12 @@ export function PaymentResultPage() {
                 : 'Đang chờ xác nhận'}
         </h1>
         <p>
-          {checking && status === 'pending'
+          {!isAuthenticated && txnRef
+            ? 'Phiên đăng nhập đã kết thúc hoặc chưa được khôi phục. Vui lòng đăng nhập lại để xem đơn và đối chiếu VNPay; không thanh toán lại.'
+            : checking && status === 'pending'
             ? 'Đang chờ VNPay xác nhận giao dịch. Hệ thống sẽ tự kích hoạt gói khi nhận được xác nhận hợp lệ; không cần duyệt thủ công và không thanh toán lại.'
             : status === 'pending' && confirmationTimedOut
-              ? 'Đơn vẫn đang PENDING. Trang này đã kiểm tra 30 giây nhưng backend chưa nhận được xác nhận hợp lệ; không có thời gian chờ cố định. Đừng thanh toán lại. Cần đối chiếu callback/IPN với VNPay.'
+              ? 'Đơn vẫn đang PENDING. Trang này đã tự đối chiếu VNPay trong 60 giây nhưng chưa nhận được xác nhận hợp lệ; không có thời gian chờ cố định. Đừng thanh toán lại. Cần đối chiếu callback/IPN với VNPay.'
             : status === 'success'
             ? 'Gói của bạn đã được kích hoạt. Bạn có thể tiếp tục sử dụng ComicHub.'
             : status === 'amount_mismatch'
@@ -143,6 +166,15 @@ export function PaymentResultPage() {
         {error && <p className="subscription-page__error" role="alert">{error}</p>}
         {reconciliationMessage && <p role="status">{reconciliationMessage}</p>}
         <div className="payment-result__actions">
+          {!isAuthenticated && txnRef && (
+            <Link
+              className="subscription-plan__button"
+              state={{ from: window.location.pathname + window.location.search }}
+              to="/login"
+            >
+              Đăng nhập để xem kết quả
+            </Link>
+          )}
           {order?.status === 'PENDING' && isAuthenticated && (
             <button
               className="subscription-plan__button"
