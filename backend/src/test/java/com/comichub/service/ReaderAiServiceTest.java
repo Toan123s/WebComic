@@ -122,6 +122,30 @@ class ReaderAiServiceTest {
     }
 
     @Test
+    void categorySynonymRequestMatchesCatalogDirectlyWithoutCallingAi() {
+        Category romance = new Category();
+        romance.setId(9);
+        romance.setName("Lãng mạn");
+        Comic romanceComic = comic(21L);
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of(romance));
+        when(comicRepository.searchPublished(
+                eq("PUBLISHED"), eq(null), eq(9), eq(null), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(romanceComic)));
+        when(comicMapper.toSummaryResponse(romanceComic)).thenReturn(summary(21L));
+
+        ReaderAiChatResponse response = readerAiService.chat(
+                new ReaderAiChatRequest(
+                        "tim cho toi truyen tinh cam hay nhat", List.of()));
+
+        assertTrue(response.reply().contains("Lãng mạn"));
+        assertEquals(List.of(21L),
+                response.recommendations().stream()
+                        .map(ComicSummaryResponse::id)
+                        .toList());
+        verifyNoInteractions(chatClientBuilderProvider);
+    }
+
+    @Test
     void categoryRequestWithoutPublishedMatchesExplainsTheCatalogIsEmptyForThatCategory() {
         Category humor = new Category();
         humor.setId(7);
@@ -148,6 +172,16 @@ class ReaderAiServiceTest {
 
         assertEquals(vietnameseGreeting.reply(), englishGreeting.reply());
         assertEquals(List.of(), vietnameseGreeting.recommendations());
+        verifyNoInteractions(comicRepository, chatClientBuilderProvider);
+    }
+
+    @Test
+    void externalCatalogQuestionReturnsQuickScopeExplanation() {
+        ReaderAiChatResponse response = readerAiService.chat(
+                new ReaderAiChatRequest("Truyện bên ngoài hệ thống được không?", List.of()));
+
+        assertTrue(response.reply().contains("chưa thể mở link"));
+        assertEquals(List.of(), response.recommendations());
         verifyNoInteractions(comicRepository, chatClientBuilderProvider);
     }
 
@@ -213,6 +247,36 @@ class ReaderAiServiceTest {
                         new ReaderAiChatRequest("Gợi ý truyện", List.of())));
 
         assertEquals(502, exception.getStatusCode().value());
+    }
+
+    @Test
+    void malformedProviderResponseIsReportedAsBadGatewayInsteadOfServerError() {
+        ChatClient.Builder builder = mock(ChatClient.Builder.class);
+        ChatClient chatClient = mock(ChatClient.class);
+        ChatClient.ChatClientRequestSpec requestSpec =
+                mock(ChatClient.ChatClientRequestSpec.class);
+        ChatClient.CallResponseSpec callResponseSpec =
+                mock(ChatClient.CallResponseSpec.class);
+        when(chatClientBuilderProvider.getIfAvailable()).thenReturn(builder);
+        when(builder.build()).thenReturn(chatClient);
+        when(chatClient.prompt()).thenReturn(requestSpec);
+        when(requestSpec.system(anyString())).thenReturn(requestSpec);
+        when(requestSpec.user(anyString())).thenReturn(requestSpec);
+        when(requestSpec.call()).thenReturn(callResponseSpec);
+        when(callResponseSpec.entity(ReaderAiModelResponse.class))
+                .thenThrow(new IllegalStateException("Could not parse model response"));
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of());
+        when(comicRepository.findByModerationStatusAndIsDeletedFalse(
+                eq("PUBLISHED"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(comic(1L))));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> readerAiService.chat(
+                        new ReaderAiChatRequest("Gợi ý truyện", List.of())));
+
+        assertEquals(502, exception.getStatusCode().value());
+        assertTrue(exception.getReason().contains("Nhà cung cấp ComicHub AI"));
     }
 
     private Comic comic(Long id) {

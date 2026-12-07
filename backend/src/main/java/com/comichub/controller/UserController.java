@@ -17,7 +17,6 @@ import com.comichub.dto.user.UserUpdateRequest;
 import com.comichub.dto.user.UserResponse;
 import com.comichub.service.UserService;
 import com.comichub.service.UserAvatarService;
-import com.comichub.service.AccountActionService;
 
 import jakarta.validation.Valid;
 
@@ -37,15 +36,12 @@ public class UserController {
 
     private final UserService userService;
     private final UserAvatarService userAvatarService;
-    private final AccountActionService accountActionService;
 
     public UserController(
             UserService userService,
-            UserAvatarService userAvatarService,
-            AccountActionService accountActionService) {
+            UserAvatarService userAvatarService) {
         this.userService = userService;
         this.userAvatarService = userAvatarService;
-        this.accountActionService = accountActionService;
     }
 
     // READ: Lấy danh sách
@@ -79,7 +75,6 @@ public class UserController {
 
         UserResponse createdUser =
                 userService.createUser(request);
-        accountActionService.sendVerificationForUser(createdUser.getId());
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)

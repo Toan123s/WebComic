@@ -2,6 +2,7 @@ package com.comichub.service;
 
 import com.comichub.dto.ai.ReaderAiChatRequest;
 import com.comichub.dto.ai.ReaderAiChatResponse;
+import com.comichub.dto.ai.CreatorAiChatRequest;
 import com.comichub.dto.ai.ReaderAiConversationMessageResponse;
 import com.comichub.dto.ai.ReaderAiConversationResponse;
 import com.comichub.dto.ai.ReaderAiMessage;
@@ -24,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.springframework.http.HttpStatus.NOT_FOUND;
@@ -42,6 +44,7 @@ public class ReaderAiConversationService {
     private final ComicRepository comicRepository;
     private final ComicMapper comicMapper;
     private final ReaderAiService readerAiService;
+    private final CreatorAiService creatorAiService;
 
     public ReaderAiConversationService(
             UserRepository userRepository,
@@ -49,13 +52,15 @@ public class ReaderAiConversationService {
             ReaderAiChatMessageRepository messageRepository,
             ComicRepository comicRepository,
             ComicMapper comicMapper,
-            ReaderAiService readerAiService) {
+            ReaderAiService readerAiService,
+            CreatorAiService creatorAiService) {
         this.userRepository = userRepository;
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.comicRepository = comicRepository;
         this.comicMapper = comicMapper;
         this.readerAiService = readerAiService;
+        this.creatorAiService = creatorAiService;
     }
 
     @Transactional(readOnly = true)
@@ -97,16 +102,38 @@ public class ReaderAiConversationService {
     }
 
     public ReaderAiChatResponse chat(String username, ReaderAiChatRequest request) {
+        return chat(
+                username,
+                request.message(),
+                request.conversationId(),
+                history -> readerAiService.chat(new ReaderAiChatRequest(
+                        request.message(), history, request.conversationId())));
+    }
+
+    public ReaderAiChatResponse chatCreator(
+            String username, CreatorAiChatRequest request) {
+        return chat(
+                username,
+                request.message(),
+                request.conversationId(),
+                history -> creatorAiService.chat(username, request, history));
+    }
+
+    private ReaderAiChatResponse chat(
+            String username,
+            String message,
+            Long requestedConversationId,
+            Function<List<ReaderAiMessage>, ReaderAiChatResponse> generateResponse) {
         User user = requireUser(username);
-        boolean createdForRequest = request.conversationId() == null;
+        boolean createdForRequest = requestedConversationId == null;
         ReaderAiConversation conversation = createdForRequest
                 ? createConversation(user)
-                : findConversation(user.getId(), request.conversationId());
+                : findConversation(user.getId(), requestedConversationId);
 
         boolean hadMessages = messageRepository.existsByConversation_Id(conversation.getId());
         LocalDateTime now = LocalDateTime.now();
         if (!hadMessages) {
-            conversation.setTitle(limitTitle(request.message()));
+            conversation.setTitle(limitTitle(message));
         }
         conversation.setUpdatedAt(now);
         conversationRepository.save(conversation);
@@ -114,14 +141,13 @@ public class ReaderAiConversationService {
         ReaderAiChatMessage userMessage = new ReaderAiChatMessage();
         userMessage.setConversation(conversation);
         userMessage.setRole(USER_ROLE);
-        userMessage.setContent(request.message());
+        userMessage.setContent(message);
         userMessage.setCreatedAt(now);
         userMessage = messageRepository.save(userMessage);
 
         try {
             List<ReaderAiMessage> history = loadMemoryWindow(conversation.getId(), userMessage.getId());
-            ReaderAiChatResponse response = readerAiService.chat(
-                    new ReaderAiChatRequest(request.message(), history, conversation.getId()));
+            ReaderAiChatResponse response = generateResponse.apply(history);
 
             LocalDateTime responseTime = LocalDateTime.now();
             ReaderAiChatMessage assistantMessage = new ReaderAiChatMessage();

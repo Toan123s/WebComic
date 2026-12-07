@@ -52,16 +52,24 @@ export function SubscriptionPage({ planCode }: { planCode: SubscriptionPlan['cod
 
   useEffect(() => {
     let active = true
-    Promise.all([
-      subscriptionApi.listPlans(),
-      isAuthenticated ? subscriptionApi.getMine() : Promise.resolve(null),
-      isAuthenticated ? subscriptionApi.getPaymentHistory() : Promise.resolve([]),
-    ])
-      .then(([items, current, history]) => {
+    subscriptionApi.listPlans()
+      .then(async (items) => {
         if (!active) return
         setPlans(items)
-        setOverview(current)
-        setPaymentHistory(history)
+        if (isAuthenticated) {
+          try {
+            const [current, history] = await Promise.all([
+              subscriptionApi.getMine(),
+              subscriptionApi.getPaymentHistory(),
+            ])
+            if (!active) return
+            setOverview(current)
+            setPaymentHistory(history)
+            setError('')
+          } catch (requestError: unknown) {
+            if (active) setError(getApiErrorMessage(requestError))
+          }
+        }
       })
       .catch((requestError: unknown) => {
         if (active) setError(getApiErrorMessage(requestError))

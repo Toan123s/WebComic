@@ -10,7 +10,7 @@ ComicHub là website đọc và quản lý truyện tranh, xây dựng với:
 - ORM: JPA / Hibernate
 - API: REST API
 - Authentication / Authorization: RBAC
-- **AI (trọng tâm):** Spring AI + Google GenAI (Gemini) cho gợi ý truyện, kiểm duyệt bình luận và sàng lọc tên/mô tả truyện
+- **AI (trọng tâm):** Spring AI + Google GenAI (Gemini) cho gợi ý truyện, Creator review mô tả/trang chapter, kiểm duyệt bình luận và sàng lọc tên/mô tả truyện
 
 Mục tiêu chính là vừa xây dựng một web app hoàn chỉnh, vừa luyện quy trình phát triển phần mềm:
 
@@ -798,6 +798,17 @@ POST   /api/comics
 PUT    /api/comics/{id}
 DELETE /api/comics/{id}
 ```
+
+## AniList metadata
+
+```text
+GET /api/anilist/media?search={title}&page=1&perPage=24
+GET /api/anilist/media/{id}
+```
+
+AniList is used for manga metadata and catalog discovery only. Chapter pages are
+not provided by AniList; ComicHub's existing reader continues to use its own
+published chapter data.
 
 ## Category
 

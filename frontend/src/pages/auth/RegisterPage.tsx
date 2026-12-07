@@ -6,7 +6,15 @@ import { getApiErrorMessage } from '../../services/api/apiClient'
 import { getRoleHomePath } from '../../utils/authRoutes'
 import { SocialLoginButtons } from '../../components/auth/SocialLoginButtons'
 
-export function RegisterPage({ creatorSignup = false }: { creatorSignup?: boolean }) {
+export function RegisterPage({
+  creatorSignup = false,
+  onClose,
+  onSwitchToLogin,
+}: {
+  creatorSignup?: boolean
+  onClose?: () => void
+  onSwitchToLogin?: () => void
+}) {
   const { isAuthenticated, register, session } = useAuth()
   const navigate = useNavigate()
   const [username, setUsername] = useState('')
@@ -39,18 +47,24 @@ export function RegisterPage({ creatorSignup = false }: { creatorSignup?: boolea
     setSubmitting(true)
     try {
       await register({
-        username: username.trim(),
+        username: creatorSignup
+          ? username.trim()
+          : `reader_${crypto.randomUUID().replace(/-/g, '')}`,
         email: email.trim(),
         password,
         ...(creatorSignup ? { creatorSignup: true } : {}),
         ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
       })
-      const verificationParams = new URLSearchParams({
-        pending: '1',
-        email: email.trim(),
-        ...(creatorSignup ? { flow: 'creator' } : {}),
-      })
-      navigate(`/verify-email?${verificationParams.toString()}`, { replace: true })
+      if (!creatorSignup) {
+        onClose?.()
+        navigate('/', {
+          replace: true,
+          state: { registrationEmail: email.trim() },
+        })
+        return
+      }
+      onClose?.()
+      navigate('/login', { replace: true, state: { registered: true } })
     } catch (requestError) {
       setError(getApiErrorMessage(requestError))
     } finally {
@@ -59,11 +73,11 @@ export function RegisterPage({ creatorSignup = false }: { creatorSignup?: boolea
   }
 
   return (
-    <AuthShowcase>
+    <AuthShowcase mode="register" onClose={onClose}>
       <section className="auth-card auth-card-register">
         <div className="auth-card-heading">
           <div>
-            <h1>{creatorSignup ? 'Đăng ký Creator' : 'Tạo tài khoản ComicHub'}</h1>
+            <h1>{creatorSignup ? 'Đăng ký Creator' : 'Đăng ký tài khoản'}</h1>
             <p className="auth-intro">
               {creatorSignup
                 ? 'Tạo tài khoản sáng tác, xác minh email rồi đăng ký gói Creator để mở Studio và công cụ AI.'
@@ -72,18 +86,19 @@ export function RegisterPage({ creatorSignup = false }: { creatorSignup?: boolea
           </div>
         </div>
         <form className="auth-form" onSubmit={handleSubmit}>
-          <label>
-            {creatorSignup ? 'Bút danh / tên hiển thị' : 'Tên hiển thị'}
-            {!creatorSignup && <span className="optional-label">Công khai</span>}
-            <input
-              autoComplete="name"
-              maxLength={100}
-              onChange={(event) => setDisplayName(event.target.value)}
-              placeholder={creatorSignup ? 'Tên hiển thị trên hồ sơ Creator' : 'Tên bạn muốn hiển thị'}
-              required={creatorSignup}
-              value={displayName}
-            />
-          </label>
+          {creatorSignup && (
+            <label>
+              Bút danh / tên hiển thị
+              <input
+                autoComplete="name"
+                maxLength={100}
+                onChange={(event) => setDisplayName(event.target.value)}
+                placeholder="Tên hiển thị trên hồ sơ Creator"
+                required
+                value={displayName}
+              />
+            </label>
+          )}
           <label>
             Email
             <input
@@ -95,18 +110,20 @@ export function RegisterPage({ creatorSignup = false }: { creatorSignup?: boolea
               value={email}
             />
           </label>
-          <label>
-            Tên đăng nhập
-            <input
-              autoComplete="username"
-              maxLength={50}
-              minLength={3}
-              onChange={(event) => setUsername(event.target.value)}
-              placeholder="username"
-              required
-              value={username}
-            />
-          </label>
+          {creatorSignup && (
+            <label>
+              Tên đăng nhập
+              <input
+                autoComplete="username"
+                maxLength={50}
+                minLength={3}
+                onChange={(event) => setUsername(event.target.value)}
+                placeholder="username"
+                required
+                value={username}
+              />
+            </label>
+          )}
           <div className="register-password-grid">
             <label>
               Mật khẩu
@@ -141,7 +158,10 @@ export function RegisterPage({ creatorSignup = false }: { creatorSignup?: boolea
           </div>
           <label className="auth-checkbox auth-terms">
             <input checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)} required type="checkbox" />
-            <span>Tôi đồng ý với <a href="#terms">Điều khoản sử dụng</a> và <a href="#privacy">Chính sách quyền riêng tư</a>.</span>
+            <span>
+              Tôi đồng ý với <Link to="/terms">Điều khoản sử dụng</Link> và{' '}
+              <Link to="/privacy">Chính sách quyền riêng tư</Link>.
+            </span>
           </label>
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="button button-primary button-full" disabled={submitting || !acceptedTerms} type="submit">
@@ -152,12 +172,25 @@ export function RegisterPage({ creatorSignup = false }: { creatorSignup?: boolea
         </form>
         <div className="auth-divider"><span>HOẶC ĐĂNG KÝ VỚI</span></div>
         <SocialLoginButtons />
-        <p className="auth-switch">Đã có tài khoản? <Link to="/login">Đăng nhập</Link></p>
         <p className="auth-switch">
-          {creatorSignup
-            ? <>Chỉ muốn đọc truyện? <Link to="/register">Đăng ký Reader</Link></>
-            : <>Muốn sáng tác truyện? <Link to="/register/creator">Đăng ký Creator</Link></>}
+          Đã có tài khoản?{' '}
+          <Link
+            onClick={(event) => {
+              if (onSwitchToLogin) {
+                event.preventDefault()
+                onSwitchToLogin()
+              }
+            }}
+            to="/login"
+          >
+            Đăng nhập
+          </Link>
         </p>
+        {creatorSignup && (
+          <p className="auth-switch">
+            Chỉ muốn đọc truyện? <Link to="/register">Đăng ký Reader</Link>
+          </p>
+        )}
       </section>
     </AuthShowcase>
   )

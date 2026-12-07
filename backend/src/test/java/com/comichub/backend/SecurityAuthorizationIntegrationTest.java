@@ -308,6 +308,17 @@ class SecurityAuthorizationIntegrationTest {
                 java.util.List.of("USER"),
                 userRoleRepository.findRoleNamesByUserId(userId));
 
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "usernameOrEmail": "%s",
+                                  "password": "valid-password"
+                                }
+                                """.formatted(username)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty());
+
         mockMvc.perform(post("/api/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(request))

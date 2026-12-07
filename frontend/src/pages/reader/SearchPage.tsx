@@ -255,7 +255,7 @@ export function SearchPage() {
         <div className="updates-toolbar">
           <nav aria-label="Bộ lọc cập nhật" className="updates-tabs">
             <Link className={!publicationStatus ? 'is-selected' : ''} to="/updates">Tất cả</Link>
-            <Link to="/reader/following">Quản lý theo dõi</Link>
+            <Link to="/reader/bookmarks">Truyện đã lưu</Link>
             <button disabled title="Backend chưa cung cấp bộ lọc chương mới">Mới ra chương</button>
             <button
               className={publicationStatus === 'COMPLETED' ? 'is-selected' : ''}

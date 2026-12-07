@@ -12,9 +12,9 @@
 
 .subscription-page__eyebrow,
 .subscription-plan__eyebrow {
-  color: #ff9a83;
-  font-size: 11px;
-  font-weight: 800;
+  color: #15b088;
+  font-size: 12px;
+  font-weight: 700;
   letter-spacing: 1.4px;
 }
 
@@ -51,7 +51,7 @@
 
 .subscription-plan--highlighted {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px rgba(255, 105, 78, 0.18);
+  box-shadow: 0 0 0 1px rgba(21, 176, 136, 0.28);
 }
 
 .subscription-plan__eyebrow {
@@ -120,13 +120,17 @@
   align-items: center;
   justify-content: center;
   margin-top: auto;
-  padding: 10px 14px;
+  padding: 10px 18px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 9999px;
   color: white;
-  background: var(--accent-deep);
-  font-weight: 750;
+  background: var(--accent);
+  font-weight: 600;
   text-align: center;
+}
+
+.subscription-plan__button:hover:not(:disabled) {
+  background: var(--accent-deep);
 }
 
 .subscription-plan__button:disabled {
@@ -143,8 +147,8 @@
 }
 
 .subscription-plan__login a {
-  color: #ffad95;
-  font-weight: 750;
+  color: #15b088;
+  font-weight: 600;
   text-decoration: underline;
 }
 
@@ -212,9 +216,9 @@
 }
 
 .payment-history__action {
-  color: #ffad95;
+  color: #15b088;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: underline;
   white-space: nowrap;
 }
@@ -276,10 +280,10 @@
   gap: 16px;
   margin: 14px 28px 0;
   padding: 12px 16px;
-  border: 1px solid rgba(255, 164, 99, 0.3);
-  border-radius: 9px;
-  color: #f0c79f;
-  background: rgba(128, 75, 38, 0.18);
+  border: 1px solid rgba(255, 204, 0, 0.32);
+  border-radius: 12px;
+  color: #ffe27b;
+  background: rgba(255, 204, 0, 0.1);
   font-size: 13px;
 }
 
@@ -289,8 +293,8 @@
 
 .subscription-notice a {
   flex: 0 0 auto;
-  color: #ffad95;
-  font-weight: 750;
+  color: #15b088;
+  font-weight: 600;
   text-decoration: underline;
 }
 

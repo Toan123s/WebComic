@@ -1,9 +1,13 @@
 import axios from 'axios'
-import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { getApiErrorMessage } from '../../services/api/apiClient'
+import { chapterApi } from '../../services/api/chapterApi'
+import { creatorAiApi } from '../../services/api/creatorAiApi'
+import { creatorApi } from '../../services/api/creatorApi'
 import { readerAiApi } from '../../services/api/readerAiApi'
+import type { Chapter } from '../../types/chapter'
 import type { ComicSummary } from '../../types/comic'
 import type {
   ReaderAiConversation,
@@ -15,18 +19,110 @@ interface ChatEntry extends ReaderAiMessage {
   recommendations?: ComicSummary[]
 }
 
-export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' }) {
+const catalogSuggestions = [
+  'Tìm truyện fantasy đã xuất bản có bối cảnh thế giới rộng để tham khảo.',
+  'Gợi ý truyện có nhân vật chính phát triển qua nhiều thử thách.',
+  'Tìm truyện trinh thám có nhịp kể lôi cuốn trong catalog.',
+]
+
+const descriptionReviewSuggestion =
+  'Review mô tả truyện này giúp mình: nêu điểm mạnh, điểm chưa rõ và đề xuất chỉnh sửa cụ thể.'
+const chapterReviewSuggestion =
+  'Review chương này giúp mình: nhận xét mạch truyện, nhịp kể, nhân vật và những điểm nên cải thiện.'
+
+const QUICK_PROMPTS = [
+  'Gợi ý truyện nổi bật',
+  'Tìm truyện hài hước',
+  'Truyện tình cảm nhẹ nhàng',
+]
+
+export function ReaderAiChat({
+  mode = 'reader',
+  variant = 'card',
+  onClose,
+  onRequireLogin,
+}: {
+  mode?: 'reader' | 'creator'
+  variant?: 'card' | 'popup'
+  onClose?: () => void
+  onRequireLogin?: () => void
+}) {
+  const isCreatorMode = mode === 'creator'
   const { isAuthenticated, session } = useAuth()
+  const location = useLocation()
   const userId = session?.userId ?? null
   const [messages, setMessages] = useState<ChatEntry[]>([])
   const [conversations, setConversations] = useState<ReaderAiConversation[]>([])
+  const [ownedComics, setOwnedComics] = useState<ComicSummary[]>([])
+  const [ownedComicsLoadedForUserId, setOwnedComicsLoadedForUserId] = useState<number | null>(null)
+  const [chapters, setChapters] = useState<Chapter[]>([])
+  const [chaptersLoadedForComicId, setChaptersLoadedForComicId] = useState<number | null>(null)
+  const [selectedComicId, setSelectedComicId] = useState<number | null>(null)
+  const [selectedChapterId, setSelectedChapterId] = useState<number | null>(null)
   const [conversationId, setConversationId] = useState<number | null>(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [requiresPlan, setRequiresPlan] = useState(false)
   const [sending, setSending] = useState(false)
   const [loadedForUserId, setLoadedForUserId] = useState<number | null>(null)
+  const messagesEndRef = useRef<HTMLDivElement>(null)
   const isHistoryReady = userId !== null && loadedForUserId === userId
+  const currentOwnedComics = ownedComicsLoadedForUserId === userId ? ownedComics : []
+  const selectedComic = currentOwnedComics.find((comic) => comic.id === selectedComicId)
+  const activeComicId = selectedComic?.id ?? null
+  const currentChapters = chaptersLoadedForComicId === activeComicId ? chapters : []
+  const selectedChapter = currentChapters.find((chapter) => chapter.id === selectedChapterId)
+  const loadingComics = isCreatorMode && userId !== null
+    && ownedComicsLoadedForUserId !== userId
+  const loadingChapters = activeComicId !== null
+    && chaptersLoadedForComicId !== activeComicId
+
+  useEffect(() => {
+    let active = true
+    if (!isCreatorMode || userId === null) return () => { active = false }
+
+    creatorApi.listMyComics()
+      .then((items) => {
+        if (active) {
+          setOwnedComics(items)
+          setOwnedComicsLoadedForUserId(userId)
+          setSelectedComicId(null)
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          setOwnedComics([])
+          setOwnedComicsLoadedForUserId(userId)
+          setError(getApiErrorMessage(requestError))
+        }
+      })
+
+    return () => { active = false }
+  }, [isCreatorMode, userId])
+
+  useEffect(() => {
+    let active = true
+    if (!isCreatorMode || activeComicId === null) {
+      return () => { active = false }
+    }
+
+    chapterApi.listByComic(activeComicId)
+      .then((items) => {
+        if (active) {
+          setChapters(items)
+          setChaptersLoadedForComicId(activeComicId)
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          setChapters([])
+          setChaptersLoadedForComicId(activeComicId)
+          setError(getApiErrorMessage(requestError))
+        }
+      })
+
+    return () => { active = false }
+  }, [activeComicId, isCreatorMode])
 
   useEffect(() => {
     let active = true
@@ -73,9 +169,12 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
     return () => { active = false }
   }, [conversationId, loadedForUserId, userId])
 
-  const submitMessage = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const content = message.trim()
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [messages.length, sending])
+
+  const sendMessageContent = async (rawContent: string) => {
+    const content = rawContent.trim()
     if (!content || sending || !isAuthenticated || !isHistoryReady) return
 
     setError('')
@@ -84,7 +183,14 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
     setMessages((current) => [...current, { role: 'USER', content }])
     setSending(true)
     try {
-      const response = await readerAiApi.chat(content, conversationId)
+      const response = isCreatorMode && activeComicId !== null
+        ? await creatorAiApi.chat(
+          content,
+          conversationId,
+          activeComicId,
+          selectedChapterId,
+        )
+        : await readerAiApi.chat(content, conversationId)
       setConversationId(response.conversationId)
       setConversations((current) => {
         const existing = current.find((item) => item.id === response.conversationId)
@@ -110,10 +216,15 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
         : undefined
       if (status === 402) {
         setRequiresPlan(true)
-        setError(
-          'Chưa tìm thấy gói ComicHub AI hoặc Creator đang hoạt động. Nếu bạn vừa thanh toán, hãy kiểm tra lịch sử giao dịch trước khi thử thanh toán lại.',
-        )
-      } else if (status === 404 || status === 405) {
+        setError(isCreatorMode && activeComicId !== null
+          ? 'Cần gói Creator đang hoạt động để review truyện. Nếu bạn vừa thanh toán, hãy kiểm tra lịch sử giao dịch trước khi thử lại.'
+          : isCreatorMode
+            ? 'Chưa tìm thấy gói ComicHub AI hoặc Creator đang hoạt động. Nếu bạn vừa thanh toán, hãy kiểm tra lịch sử giao dịch trước khi thử thanh toán lại.'
+          : 'Chưa tìm thấy gói ComicHub AI hoặc Creator đang hoạt động. Nếu bạn vừa thanh toán, hãy kiểm tra lịch sử giao dịch trước khi thử thanh toán lại.')
+      } else if (
+        status === 405
+        || (status === 404 && !(isCreatorMode && activeComicId !== null))
+      ) {
         setError(
           'Backend đang chạy phiên bản chưa có API chat AI. Hãy khởi động lại backend rồi thử lại.',
         )
@@ -127,8 +238,20 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
     }
   }
 
+  const submitMessage = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    await sendMessageContent(message)
+  }
+
   const startNewConversation = async () => {
     setError('')
+    if (isCreatorMode && activeComicId !== null) {
+      setMessages([])
+      setConversationId(null)
+      setMessage('')
+      return
+    }
+
     try {
       const conversation = await readerAiApi.createConversation()
       setConversations((current) => [
@@ -153,6 +276,10 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
       setConversations(remaining)
       setMessages([])
       setConversationId(remaining[0]?.id ?? null)
+      if (isCreatorMode) {
+        setSelectedComicId(null)
+        setSelectedChapterId(null)
+      }
       setError('')
     } catch (requestError) {
       setError(getApiErrorMessage(requestError))
@@ -160,31 +287,147 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
   }
 
   return (
-    <section className="home-side-card assistant-card reader-ai-card">
-      <div className="side-card-heading">
-        <span className="side-card-icon" aria-hidden="true">✦</span>
-        <div><strong>ComicHub AI</strong><small>Trò chuyện và gợi ý truyện</small></div>
-      </div>
+    <section className={isCreatorMode
+      ? 'creator-ai-card'
+      : `home-side-card assistant-card reader-ai-card ${
+        variant === 'popup' ? 'reader-ai-card--popup' : ''
+      }`}
+    >
+      {isCreatorMode ? (
+        <div className="creator-ai-card__heading">
+          <span aria-hidden="true">✦</span>
+          <div>
+            <p>CREATOR STUDIO · REVIEW TÁC PHẨM</p>
+            <h2>ComicHub Creator AI</h2>
+            <small>Review mô tả/chương của bạn hoặc tìm tác phẩm tham khảo.</small>
+          </div>
+        </div>
+      ) : (
+        <div className="reader-ai-header">
+          <div className="side-card-heading">
+            <span className="side-card-icon" aria-hidden="true">✦</span>
+            <div>
+              <strong>ComicHub AI</strong>
+              <small>Trợ lý gợi ý truyện thông minh</small>
+            </div>
+          </div>
+          {onClose && (
+            <button
+              aria-label="Đóng Trợ lý ComicHub AI"
+              className="reader-ai-close"
+              onClick={onClose}
+              type="button"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      )}
       {!isAuthenticated ? (
-        <div className="reader-ai-login">
-          <p>Đăng nhập để trò chuyện và nhận gợi ý từ truyện đã xuất bản trên ComicHub.</p>
-          <Link
-            className="button button-secondary button-full"
-            state={{ from: { pathname: '/' } }}
-            to="/login"
-          >
-            Đăng nhập để bắt đầu
-          </Link>
+        <div className={isCreatorMode ? 'creator-ai-login' : 'reader-ai-login'}>
+          <p>
+            {isCreatorMode
+              ? 'Đăng nhập tài khoản Creator để review mô tả và nội dung truyện của bạn.'
+              : 'Đăng nhập để trò chuyện và nhận gợi ý truyện phù hợp gu đọc của bạn.'}
+          </p>
+          {onRequireLogin ? (
+            <button
+              className="button button-primary button-full"
+              onClick={onRequireLogin}
+              type="button"
+            >
+              Đăng nhập để bắt đầu
+            </button>
+          ) : (
+            <Link
+              className="button button-primary button-full"
+              state={{ from: { pathname: location.pathname } }}
+              to="/login"
+            >
+              Đăng nhập để bắt đầu
+            </Link>
+          )}
         </div>
       ) : (
         <>
+          {isCreatorMode && (
+            <div className="creator-ai-context">
+              <label htmlFor="creator-ai-comic">Chọn phạm vi</label>
+              <select
+                disabled={loadingComics || sending}
+                id="creator-ai-comic"
+                onChange={(event) => {
+                  const nextComicId = event.target.value ? Number(event.target.value) : null
+                  setSelectedComicId(nextComicId)
+                  setSelectedChapterId(null)
+                  setChapters([])
+                  setChaptersLoadedForComicId(null)
+                  setConversationId(null)
+                  setMessages([])
+                  setMessage('')
+                  setError('')
+                }}
+                value={selectedComicId ?? ''}
+              >
+                <option value="">
+                  {loadingComics ? 'Đang tải truyện của bạn...' : 'Tìm truyện đã xuất bản trên ComicHub'}
+                </option>
+                {currentOwnedComics.map((comic) => (
+                  <option key={comic.id} value={comic.id}>{comic.title}</option>
+                ))}
+              </select>
+              {activeComicId !== null && (
+                <>
+                  <label htmlFor="creator-ai-chapter">Nội dung để review</label>
+                  <select
+                    disabled={loadingChapters || sending}
+                    id="creator-ai-chapter"
+                    onChange={(event) => {
+                      setSelectedChapterId(event.target.value ? Number(event.target.value) : null)
+                      setConversationId(null)
+                      setMessages([])
+                      setMessage('')
+                      setError('')
+                    }}
+                    value={selectedChapterId ?? ''}
+                  >
+                    <option value="">Mô tả truyện</option>
+                    {currentChapters.map((chapter) => (
+                      <option
+                        disabled={chapter.pageCount === 0}
+                        key={chapter.id}
+                        value={chapter.id}
+                      >
+                        Chương {chapter.chapterNumber}{chapter.title ? ` · ${chapter.title}` : ''}
+                        {chapter.pageCount === 0 ? ' (chưa có trang)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <small className="creator-ai-context__note">
+                    {selectedChapterId === null
+                      ? 'AI sẽ phân tích phần mô tả hiện tại của truyện.'
+                      : 'AI đọc tối đa 8 trang tiêu biểu; chương dài sẽ được lấy mẫu rải đều.'}
+                  </small>
+                </>
+              )}
+            </div>
+          )}
           <div className="reader-ai-conversation-controls">
-            <label className="sr-only" htmlFor="reader-ai-conversation">Cuộc trò chuyện</label>
+            <label
+              className="sr-only"
+              htmlFor={`${mode}-ai-conversation-${variant}`}
+            >
+              Cuộc trò chuyện
+            </label>
             <select
-              id="reader-ai-conversation"
+              id={`${mode}-ai-conversation-${variant}`}
               onChange={(event) => {
                 setMessages([])
                 setConversationId(event.target.value ? Number(event.target.value) : null)
+                if (isCreatorMode) {
+                  setSelectedComicId(null)
+                  setSelectedChapterId(null)
+                }
               }}
               value={isHistoryReady ? conversationId ?? '' : ''}
             >
@@ -206,15 +449,57 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
               Xóa
             </button>
           </div>
+
           <div aria-live="polite" aria-busy={sending} className="reader-ai-messages" role="log">
             {!isHistoryReady && (
               <p className="reader-ai-pending" role="status">Đang tải lịch sử...</p>
             )}
-            {isHistoryReady && messages.length === 0 && (
-              <p className="reader-ai-empty">
-                Hỏi về thể loại hoặc nội dung bạn muốn đọc. Mình sẽ gợi ý từ catalog truyện hiện có.
-              </p>
-            )}
+            {isHistoryReady && messages.length === 0 && (isCreatorMode ? (
+              <>
+                <p className="reader-ai-empty">
+                  {activeComicId === null
+                    ? 'Tìm cảm hứng từ truyện đã xuất bản, hoặc chọn tác phẩm của bạn ở trên để AI review mô tả hay một chương.'
+                    : selectedChapterId === null
+                      ? 'Hỏi về điểm mạnh, phần chưa rõ hoặc cách cải thiện mô tả của truyện đã chọn.'
+                      : 'Yêu cầu review nội dung chương đã chọn; AI sẽ phân tích các trang mẫu và nêu giới hạn phạm vi.'}
+                </p>
+                <div aria-label="Gợi ý câu hỏi sáng tác" className="creator-ai-starters">
+                  {(activeComicId === null
+                    ? catalogSuggestions
+                    : selectedChapterId === null
+                      ? [descriptionReviewSuggestion]
+                      : [chapterReviewSuggestion]
+                  ).map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      onClick={() => setMessage(suggestion)}
+                      type="button"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="reader-ai-welcome">
+                <p className="reader-ai-empty">
+                  Chào bạn! Hãy nhập thể loại, nội dung yêu thích hoặc chọn nhanh bên dưới để AI gợi ý truyện cho bạn.
+                </p>
+                <div className="reader-ai-quick-prompts">
+                  {QUICK_PROMPTS.map((prompt) => (
+                    <button
+                      className="reader-ai-quick-chip"
+                      disabled={sending}
+                      key={prompt}
+                      onClick={() => void sendMessageContent(prompt)}
+                      type="button"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
             {(isHistoryReady ? messages : []).map((entry, index) => (
               <div className={`reader-ai-message reader-ai-message--${entry.role.toLowerCase()}`} key={`${index}-${entry.role}`}>
                 <p>{entry.content}</p>
@@ -222,7 +507,7 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
                   <ul className="reader-ai-recommendations">
                     {entry.recommendations.map((comic) => (
                       <li key={comic.id}>
-                        <Link to={`/comics/${comic.id}`}>
+                        <Link onClick={onClose} to={`/comics/${comic.id}`}>
                           <strong>{comic.title}</strong>
                           <span>{comic.authorName || 'Tác giả ComicHub'}</span>
                         </Link>
@@ -232,34 +517,69 @@ export function ReaderAiChat({ mode = 'reader' }: { mode?: 'reader' | 'creator' 
                 )}
               </div>
             ))}
-            {sending && <p className="reader-ai-pending" role="status">Đang tìm gợi ý...</p>}
+            {sending && (
+              <p className="reader-ai-pending" role="status">
+                {isCreatorMode && activeComicId !== null
+                  ? selectedChapter
+                    ? `Đang đọc tối đa 8 trang tiêu biểu của chương ${selectedChapter.chapterNumber}...`
+                    : `Đang phân tích mô tả “${selectedComic?.title ?? 'truyện đã chọn'}”...`
+                  : isCreatorMode
+                    ? 'Đang tìm truyện tham khảo...'
+                    : 'Đang tìm gợi ý...'}
+              </p>
+            )}
+            <div ref={messagesEndRef} />
           </div>
+
           {error && <p className="reader-ai-error" role="alert">{error}</p>}
           {requiresPlan && (
-            <Link className="button button-secondary button-full" to="/plans?plan=READER_AI">
-              Kiểm tra gói và lịch sử thanh toán
+            <Link
+              className="button button-secondary button-full"
+              onClick={isCreatorMode ? undefined : onClose}
+              to={isCreatorMode ? '/creator/plans?plan=CREATOR' : '/plans?plan=READER_AI'}
+            >
+              {isCreatorMode
+                ? 'Kiểm tra gói Creator và lịch sử thanh toán'
+                : 'Kiểm tra gói và lịch sử thanh toán'}
             </Link>
           )}
           <form className="assistant-input reader-ai-form" onSubmit={submitMessage}>
-            <label className="sr-only" htmlFor="reader-ai-message">Tin nhắn cho ComicHub AI</label>
+            <label
+              className="sr-only"
+              htmlFor={`${mode}-ai-message-${variant}`}
+            >
+              Tin nhắn cho ComicHub AI
+            </label>
             <input
-              id="reader-ai-message"
+              id={`${mode}-ai-message-${variant}`}
               maxLength={500}
               onChange={(event) => setMessage(event.target.value)}
-              placeholder={mode === 'creator' ? 'Tìm truyện tham khảo theo thể loại...' : 'Bạn muốn đọc truyện gì?'}
+              placeholder={isCreatorMode
+                ? activeComicId !== null
+                  ? selectedChapterId === null
+                    ? 'Bạn muốn AI review điểm nào trong mô tả?'
+                    : 'Bạn muốn AI review điều gì trong chương này?'
+                  : 'Bạn muốn tìm cảm hứng từ thể loại, chủ đề nào?'
+                : 'Nhập câu hỏi cho ComicHub AI...'}
               value={message}
             />
             <button
               aria-label="Gửi tin nhắn"
+              className="reader-ai-send-btn"
               disabled={sending || !message.trim() || !isHistoryReady}
               type="submit"
             >
               ➤
             </button>
           </form>
-          <small className="reader-ai-disclaimer">
-            {mode === 'creator'
-              ? 'Hội thoại được lưu trong tài khoản của bạn; có thể xóa bất cứ lúc nào.'
+          <small className={isCreatorMode
+            ? 'creator-ai-disclaimer'
+            : 'reader-ai-disclaimer'}
+          >
+            {isCreatorMode
+              ? activeComicId === null
+                ? 'Chế độ tham khảo chỉ tìm trong truyện đã xuất bản. Hội thoại được lưu trong tài khoản của bạn.'
+                : 'Nội dung review chỉ được lấy từ truyện của bạn. Tối đa 8 trang mẫu được gửi tới nhà cung cấp AI đã cấu hình.'
               : 'Lịch sử chat được lưu trong tài khoản của bạn; dùng “Xóa” để xóa cuộc trò chuyện.'}
           </small>
         </>

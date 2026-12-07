@@ -152,6 +152,8 @@ public class SecurityConfig {
                                 "/api/comics/*/comments",
                                 "/api/comics/*/categories",
                                 "/api/comics/*/recommendations",
+                                "/api/anilist/**",
+                                "/api/mangadex/**",
                                 "/api/users/*/avatar",
                                 "/api/chapters/*",
                                 "/api/chapters/*/pages",

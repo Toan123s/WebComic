@@ -77,4 +77,20 @@ class CustomUserDetailsServiceTest {
 
         assertFalse(details.isEnabled());
     }
+
+    @Test
+    void activeAccountCanLoginWithoutEmailVerification() {
+        User user = new User();
+        user.setId(10L);
+        user.setUsername("reader");
+        user.setPasswordHash("hash");
+        user.setStatus("ACTIVE");
+        user.setEmailVerified(false);
+        when(userRepository.findByUsername("reader")).thenReturn(Optional.of(user));
+        when(subscriptionAccessService.effectiveRoleNames(10L)).thenReturn(List.of("USER"));
+
+        UserDetails details = service.loadUserByUsername("reader");
+
+        assertTrue(details.isEnabled());
+    }
 }

@@ -9,6 +9,7 @@ import { LoginPage } from '../pages/auth/LoginPage'
 import { RegisterPage } from '../pages/auth/RegisterPage'
 import { OAuthCallbackPage } from '../pages/auth/OAuthCallbackPage'
 import { EmailVerificationPage } from '../pages/auth/EmailVerificationPage'
+import { LegalPolicyPage } from '../pages/auth/LegalPolicyPage'
 import { PasswordResetPage } from '../pages/auth/PasswordResetPage'
 import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage'
 import { AdminProfilePage } from '../pages/admin/AdminProfilePage'
@@ -39,6 +40,9 @@ import { ReadingHistoryPage } from '../pages/reader/ReadingHistoryPage'
 import { SearchPage } from '../pages/reader/SearchPage'
 import { SubscriptionPage } from '../pages/reader/SubscriptionPage'
 import { PaymentResultPage } from '../pages/reader/PaymentResultPage'
+import { AniListCatalogPage } from '../pages/reader/AniListCatalogPage'
+import { AniListDetailPage } from '../pages/reader/AniListDetailPage'
+import { MangaDexReaderPage } from '../pages/reader/MangaDexReaderPage'
 import { getRoleHomePath, hasWorkspaceRole } from '../utils/authRoutes'
 
 function RequireReaderArea() {
@@ -115,6 +119,8 @@ function RouteTable() {
       <Route element={<RequireReaderArea />}>
         <Route element={<ReaderLayout />}>
           <Route element={<HomePage />} index />
+          <Route element={<AniListCatalogPage />} path="anilist" />
+          <Route element={<AniListDetailPage />} path="anilist/:mediaId" />
           <Route element={<SearchPage />} path="search" />
           <Route element={<SearchPage />} path="updates" />
           <Route element={<SubscriptionPage planCode="READER_AI" />} path="plans" />
@@ -128,6 +134,7 @@ function RouteTable() {
           </Route>
           <Route element={<Navigate replace to="/" />} path="*" />
         </Route>
+        <Route element={<MangaDexReaderPage />} path="mangadex/read/:chapterId" />
       </Route>
       <Route element={<CreatorPlansRoute />} path="/creator/plans" />
       <Route element={<PaymentResultPage />} path="/payment/result" />
@@ -175,6 +182,8 @@ function RouteTable() {
       <Route element={<RegisterPage creatorSignup />} path="/register/creator" />
       <Route element={<OAuthCallbackPage />} path="/oauth/callback" />
       <Route element={<EmailVerificationPage />} path="/verify-email" />
+      <Route element={<LegalPolicyPage />} path="/terms" />
+      <Route element={<LegalPolicyPage />} path="/privacy" />
       <Route element={<PasswordResetPage />} path="/forgot-password" />
       <Route element={<PasswordResetPage />} path="/reset-password" />
     </Routes>

@@ -19,7 +19,7 @@ export function OAuthCallbackPage() {
     authApi.exchangeOAuthCode(code)
       .then((session) => {
         if (!active) return
-        writeSession(session)
+        writeSession(session, true)
         navigate(getRoleHomePath(session.roles), { replace: true })
       })
       .catch((requestError: unknown) => {

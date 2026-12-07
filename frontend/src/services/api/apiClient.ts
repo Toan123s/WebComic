@@ -37,13 +37,7 @@ export function readSession(): AuthSession | null {
 
   try {
     const parsed: unknown = JSON.parse(serialized)
-    if (isAuthSession(parsed)) {
-      if (localSerialized === null) {
-        localStorage.setItem(SESSION_KEY, serialized)
-      }
-      sessionStorage.removeItem(SESSION_KEY)
-      return parsed
-    }
+    if (isAuthSession(parsed)) return parsed
   } catch {
     // Discard malformed stored session below.
   }
@@ -52,9 +46,18 @@ export function readSession(): AuthSession | null {
   return null
 }
 
-export function writeSession(session: AuthSession | null): void {
+export function writeSession(
+  session: AuthSession | null,
+  rememberLogin = localStorage.getItem(SESSION_KEY) !== null,
+): void {
   if (session) {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session))
+    const storage = rememberLogin ? localStorage : sessionStorage
+    storage.setItem(SESSION_KEY, JSON.stringify(session))
+    if (rememberLogin) {
+      sessionStorage.removeItem(SESSION_KEY)
+    } else {
+      localStorage.removeItem(SESSION_KEY)
+    }
   } else {
     localStorage.removeItem(SESSION_KEY)
     sessionStorage.removeItem(SESSION_KEY)
@@ -198,6 +201,9 @@ export function getApiErrorMessage(error: unknown): string {
       if (typeof details.message === 'string') return details.message
       if (typeof details.title === 'string') return details.title
     }
+    if (error.code === 'ECONNABORTED') {
+      return 'Yêu cầu phản hồi quá lâu. Vui lòng thử lại.'
+    }
     if (!error.response) return 'Không thể kết nối máy chủ. Hãy thử lại sau.'
     switch (error.response.status) {
       case 401:
@@ -211,7 +217,8 @@ export function getApiErrorMessage(error: unknown): string {
       case 500:
       case 502:
       case 503:
-        return 'Dịch vụ đang gặp sự cố hoặc chưa được cấu hình. Vui lòng thử lại sau.'
+      case 504:
+        return 'Dịch vụ đang gặp sự cố hoặc phản hồi chậm. Vui lòng thử lại sau.'
     }
   }
   return 'Đã có lỗi xảy ra. Vui lòng thử lại.'

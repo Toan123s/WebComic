@@ -10,6 +10,7 @@ export const readerAiApi = {
     const { data } = await apiClient.post<ReaderAiChatResponse>(
       '/api/reader/ai/chat',
       { message, history: [], conversationId },
+      { timeout: 20000 },
     )
     return data
   },

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
 import { Loading } from '../../components/common/Loading'
-import { chapterApi } from '../../services/api/chapterApi'
+import { CreatorPageImage } from '../../components/creator/CreatorPageImage'
 import { getApiErrorMessage } from '../../services/api/apiClient'
 import { creatorApi } from '../../services/api/creatorApi'
 import type { ChapterRevision } from '../../types/chapter'
@@ -338,9 +338,9 @@ export function ChapterRevisionEditorPage() {
                     <div className="creator-page-grid">
                       {revision.pages.map((page, index) => (
                         <article className="creator-page-card" key={page.id}>
-                          <img
+                          <CreatorPageImage
                             alt={`Trang ${page.pageNumber} trong bản sửa`}
-                            src={chapterApi.imageUrl(page.imageUrl)}
+                            src={page.imageUrl}
                           />
                           <div className="creator-page-card__caption">
                             <span>Trang {page.pageNumber}</span>

@@ -1,36 +1,81 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { EmptyState } from '../../components/common/EmptyState'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
 import { Loading } from '../../components/common/Loading'
+import { AniListCard } from '../../components/reader/AniListCard'
 import { ComicCard } from '../../components/reader/ComicCard'
 import { CoverImage } from '../../components/reader/CoverImage'
-import { ReaderAiChat } from '../../components/reader/ReaderAiChat'
-import { useAuth } from '../../hooks/useAuth'
-import { comicApi } from '../../services/api/comicApi'
+import { aniListApi } from '../../services/api/aniListApi'
 import { categoryApi } from '../../services/api/categoryApi'
-import { chapterApi } from '../../services/api/chapterApi'
-import { readingHistoryApi } from '../../services/api/readingHistoryApi'
+import { comicApi } from '../../services/api/comicApi'
 import { getApiErrorMessage } from '../../services/api/apiClient'
+import type { AniListMedia, AniListSort } from '../../types/anilist'
 import type { Category, ComicSummary } from '../../types/comic'
-import type { Chapter } from '../../types/chapter'
-import type { ReadingHistory } from '../../types/reader'
-import { formatDate } from '../../utils/media'
+import { formatCount } from '../../utils/media'
+import {
+  ANILIST_GENRE_LABELS,
+  WAKA_GENRE_OPTIONS,
+  WAKA_RANKING_TABS,
+  formatAniListRelativeTime,
+  formatAniListScore,
+} from '../../utils/wakaCatalog'
+
+const publicationLabels: Record<string, string> = {
+  ONGOING: 'Đang tiến hành',
+  COMPLETED: 'Đã hoàn thành',
+  HIATUS: 'Tạm ngưng',
+  RELEASING: 'Đang phát hành',
+  FINISHED: 'Đã hoàn thành',
+  NOT_YET_RELEASED: 'Sắp phát hành',
+  CANCELLED: 'Đã hủy',
+}
+
+interface UnifiedSlide {
+  key: string
+  to: string
+  title: string
+  coverUrl: string | null
+  description: string
+  badge: string
+}
+
+interface UnifiedRankItem {
+  key: string
+  to: string
+  title: string
+  coverUrl: string | null
+  metaText: string
+}
 
 export function HomePage() {
-  const { isAuthenticated, session } = useAuth()
-  const userId = session?.userId ?? null
+  const location = useLocation()
+  const locationState = location.state
+  const registrationEmail = locationState
+    && typeof locationState === 'object'
+    && 'registrationEmail' in locationState
+    && typeof locationState.registrationEmail === 'string'
+    ? locationState.registrationEmail
+    : ''
   const [comics, setComics] = useState<ComicSummary[]>([])
   const [popularComics, setPopularComics] = useState<ComicSummary[]>([])
   const [categories, setCategories] = useState<Category[]>([])
-  const [history, setHistory] = useState<ReadingHistory[]>([])
-  const [featuredChapterState, setFeaturedChapterState] = useState<{ comicId: number; chapter: Chapter | null } | null>(null)
-  const [featuredChapterErrorState, setFeaturedChapterErrorState] = useState<{ comicId: number; message: string } | null>(null)
+  const [selectedPopularCategoryId, setSelectedPopularCategoryId] = useState<number | null>(null)
+  const [selectedAniListGenre, setSelectedAniListGenre] = useState<string | null>(null)
+  const [activeRankingSort, setActiveRankingSort] = useState<AniListSort>('TRENDING_DESC')
+
+  const [aniListUpdated, setAniListUpdated] = useState<AniListMedia[]>([])
+  const [aniListRanked, setAniListRanked] = useState<AniListMedia[]>([])
+  const [aniListFinished, setAniListFinished] = useState<AniListMedia[]>([])
+  const [aniListLoading, setAniListLoading] = useState(true)
+  const [aniListRankedLoading, setAniListRankedLoading] = useState(true)
+  const [aniListError, setAniListError] = useState('')
+  const [aniListRankedError, setAniListRankedError] = useState('')
+
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [popularLoading, setPopularLoading] = useState(true)
   const [popularError, setPopularError] = useState('')
-  const [categoryError, setCategoryError] = useState('')
   const [nextComicPage, setNextComicPage] = useState(1)
   const [nextPopularPage, setNextPopularPage] = useState(1)
   const [hasMoreComics, setHasMoreComics] = useState(false)
@@ -39,25 +84,20 @@ export function HomePage() {
   const [loadingMorePopular, setLoadingMorePopular] = useState(false)
   const [comicLoadMoreError, setComicLoadMoreError] = useState('')
   const [popularLoadMoreError, setPopularLoadMoreError] = useState('')
-  const [historyError, setHistoryError] = useState<{ userId: number; message: string } | null>(null)
-  const [historyOwnerId, setHistoryOwnerId] = useState<number | null>(null)
   const [retry, setRetry] = useState(0)
+  const [featuredIndex, setFeaturedIndex] = useState(0)
+  const [genreMenuOpen, setGenreMenuOpen] = useState(false)
+
   const latestSentinel = useRef<HTMLDivElement>(null)
   const popularSentinel = useRef<HTMLDivElement>(null)
+  const genreDropdownRef = useRef<HTMLDivElement>(null)
   const loadingLatestRef = useRef(false)
   const loadingPopularRef = useRef(false)
-  const featured = comics[0]
-  const featuredId = featured?.id
-  const featuredChapter = featuredId !== undefined && featuredChapterState?.comicId === featuredId
-    ? featuredChapterState.chapter
-    : null
-  const featuredChapterError = featuredId !== undefined && featuredChapterErrorState?.comicId === featuredId
-    ? featuredChapterErrorState.message
-    : ''
+  const popularRequestVersionRef = useRef(0)
 
   useEffect(() => {
     let active = true
-    comicApi.search({ page: 0, size: 6, sortBy: 'publishedAt' })
+    comicApi.search({ page: 0, size: 8, sortBy: 'publishedAt' })
       .then((result) => {
         if (!active) return
         setComics(result.content)
@@ -71,29 +111,33 @@ export function HomePage() {
       .finally(() => {
         if (active) setLoading(false)
       })
-    return () => {
-      active = false
-    }
+    return () => { active = false }
   }, [retry])
 
   useEffect(() => {
     let active = true
     categoryApi.list()
       .then((items) => {
-        if (active) {
-          setCategories(items)
-          setCategoryError('')
-        }
+        if (active) setCategories(items)
       })
-      .catch((requestError: unknown) => {
-        if (active) setCategoryError(getApiErrorMessage(requestError))
+      .catch(() => {
+        // Local category failures are handled gracefully using curated genres.
       })
     return () => { active = false }
   }, [retry])
 
   useEffect(() => {
     let active = true
-    comicApi.search({ page: 0, size: 6, sortBy: 'ratingAvg' })
+    comicApi.search({
+      page: 0,
+      size: 10,
+      sortBy: activeRankingSort === 'UPDATED_AT_DESC'
+        ? 'publishedAt'
+        : activeRankingSort === 'POPULARITY_DESC'
+          ? 'viewCount'
+          : 'ratingAvg',
+      categoryId: selectedPopularCategoryId ?? undefined,
+    })
       .then((result) => {
         if (!active) return
         setPopularComics(result.content)
@@ -108,54 +152,109 @@ export function HomePage() {
         if (active) setPopularLoading(false)
       })
     return () => { active = false }
+  }, [retry, selectedPopularCategoryId, activeRankingSort])
+
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      aniListApi.query({ sort: 'UPDATED_AT_DESC', page: 1, perPage: 8 }),
+      aniListApi.query({ status: 'FINISHED', sort: 'POPULARITY_DESC', page: 1, perPage: 8 }),
+    ])
+      .then(([updatedResult, finishedResult]) => {
+        if (!active) return
+        setAniListUpdated(updatedResult.items)
+        setAniListFinished(finishedResult.items)
+        setAniListError('')
+      })
+      .catch((requestError: unknown) => {
+        if (active) setAniListError(getApiErrorMessage(requestError))
+      })
+      .finally(() => {
+        if (active) setAniListLoading(false)
+      })
+    return () => { active = false }
   }, [retry])
 
   useEffect(() => {
     let active = true
-    if (isAuthenticated && userId !== null) {
-      readingHistoryApi
-        .list()
-        .then((items) => {
-          if (active) {
-            setHistory(items.slice(0, 4))
-            setHistoryOwnerId(userId)
-          }
-        })
-        .catch((requestError: unknown) => {
-          if (active) setHistoryError({
-            userId,
-            message: getApiErrorMessage(requestError),
-          })
-        })
-    }
-    return () => {
-      active = false
-    }
-  }, [isAuthenticated, userId])
-
-  useEffect(() => {
-    let active = true
-    if (featuredId === undefined) return () => { active = false }
-    chapterApi.listByComic(featuredId)
-      .then((items) => {
+    aniListApi.query({
+      genre: selectedAniListGenre ?? undefined,
+      sort: activeRankingSort,
+      page: 1,
+      perPage: 10,
+    })
+      .then((result) => {
         if (!active) return
-        const latest = items
-          .filter((item) => item.status === 'PUBLISHED')
-          .sort((left, right) => right.chapterNumber - left.chapterNumber)[0] ?? null
-        setFeaturedChapterState({ comicId: featuredId, chapter: latest })
+        setAniListRanked(result.items)
+        setAniListRankedError('')
       })
       .catch((requestError: unknown) => {
         if (active) {
-          setFeaturedChapterErrorState({ comicId: featuredId, message: getApiErrorMessage(requestError) })
+          setAniListRanked([])
+          setAniListRankedError(getApiErrorMessage(requestError))
         }
       })
+      .finally(() => {
+        if (active) setAniListRankedLoading(false)
+      })
     return () => { active = false }
-  }, [featuredId])
+  }, [retry, selectedAniListGenre, activeRankingSort])
 
-  const visibleHistory = session && historyOwnerId === session.userId ? history : []
-  const visibleHistoryError = session && historyError?.userId === session.userId
-    ? historyError.message
-    : ''
+  useEffect(() => {
+    const handleOutside = (event: MouseEvent) => {
+      if (genreDropdownRef.current && !genreDropdownRef.current.contains(event.target as Node)) {
+        setGenreMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [])
+
+  const findMatchingLocalCategoryId = useCallback((aniListGenre: string | null): number | null => {
+    if (!aniListGenre || !categories.length) return null
+    const option = WAKA_GENRE_OPTIONS.find((item) => item.aniListGenre === aniListGenre)
+    const keywords = option ? option.keywords : [aniListGenre.toLowerCase()]
+    const matched = categories.find((category) => {
+      const normalized = `${category.name} ${category.slug}`.toLowerCase()
+      return keywords.some((kw) => normalized.includes(kw))
+    })
+    return matched?.id ?? null
+  }, [categories])
+
+  const selectGenreFilter = (aniListGenre: string | null, explicitLocalCategoryId?: number | null) => {
+    const nextLocalId = explicitLocalCategoryId !== undefined
+      ? explicitLocalCategoryId
+      : findMatchingLocalCategoryId(aniListGenre)
+    if (selectedAniListGenre === aniListGenre && selectedPopularCategoryId === nextLocalId) return
+
+    popularRequestVersionRef.current += 1
+    setSelectedAniListGenre(aniListGenre)
+    setSelectedPopularCategoryId(nextLocalId)
+    setPopularLoading(true)
+    setPopularError('')
+    setPopularComics([])
+    setNextPopularPage(1)
+    setHasMorePopular(false)
+    setLoadingMorePopular(false)
+    setPopularLoadMoreError('')
+    setAniListRankedLoading(true)
+    setAniListRankedError('')
+  }
+
+  const selectRankingTab = (sort: AniListSort) => {
+    if (activeRankingSort === sort) return
+    popularRequestVersionRef.current += 1
+    setActiveRankingSort(sort)
+    setAniListRankedLoading(true)
+    setAniListRankedError('')
+    setPopularLoading(true)
+    setPopularError('')
+    setPopularComics([])
+    setNextPopularPage(1)
+    setHasMorePopular(false)
+    setLoadingMorePopular(false)
+    setPopularLoadMoreError('')
+  }
 
   const loadMoreComics = useCallback(async () => {
     if (!hasMoreComics || loadingLatestRef.current) return
@@ -163,7 +262,7 @@ export function HomePage() {
     setLoadingMoreComics(true)
     setComicLoadMoreError('')
     try {
-      const result = await comicApi.search({ page: nextComicPage, size: 6, sortBy: 'publishedAt' })
+      const result = await comicApi.search({ page: nextComicPage, size: 8, sortBy: 'publishedAt' })
       setComics((current) => {
         const existingIds = new Set(current.map((comic) => comic.id))
         return [...current, ...result.content.filter((comic) => !existingIds.has(comic.id))]
@@ -180,12 +279,24 @@ export function HomePage() {
   }, [hasMoreComics, nextComicPage])
 
   const loadMorePopular = useCallback(async () => {
-    if (!hasMorePopular || loadingPopularRef.current) return
+    if (popularLoading || !hasMorePopular || loadingPopularRef.current) return
     loadingPopularRef.current = true
     setLoadingMorePopular(true)
     setPopularLoadMoreError('')
+    const categoryId = selectedPopularCategoryId
+    const requestVersion = popularRequestVersionRef.current
     try {
-      const result = await comicApi.search({ page: nextPopularPage, size: 6, sortBy: 'ratingAvg' })
+      const result = await comicApi.search({
+        page: nextPopularPage,
+        size: 10,
+        sortBy: activeRankingSort === 'UPDATED_AT_DESC'
+          ? 'publishedAt'
+          : activeRankingSort === 'POPULARITY_DESC'
+            ? 'viewCount'
+            : 'ratingAvg',
+        categoryId: categoryId ?? undefined,
+      })
+      if (popularRequestVersionRef.current !== requestVersion) return
       setPopularComics((current) => {
         const existingIds = new Set(current.map((comic) => comic.id))
         return [...current, ...result.content.filter((comic) => !existingIds.has(comic.id))]
@@ -193,13 +304,15 @@ export function HomePage() {
       setNextPopularPage(result.page + 1)
       setHasMorePopular(result.page + 1 < result.totalPages)
     } catch (requestError) {
-      setHasMorePopular(false)
-      setPopularLoadMoreError(getApiErrorMessage(requestError))
+      if (popularRequestVersionRef.current === requestVersion) {
+        setHasMorePopular(false)
+        setPopularLoadMoreError(getApiErrorMessage(requestError))
+      }
     } finally {
       loadingPopularRef.current = false
       setLoadingMorePopular(false)
     }
-  }, [hasMorePopular, nextPopularPage])
+  }, [activeRankingSort, hasMorePopular, nextPopularPage, popularLoading, selectedPopularCategoryId])
 
   useEffect(() => {
     const element = latestSentinel.current
@@ -213,155 +326,541 @@ export function HomePage() {
 
   useEffect(() => {
     const element = popularSentinel.current
-    if (!element || !hasMorePopular || loadingMorePopular || !('IntersectionObserver' in window)) return
+    if (!element || popularLoading || !hasMorePopular || loadingMorePopular || !('IntersectionObserver' in window)) return
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) void loadMorePopular()
     }, { rootMargin: '250px' })
     observer.observe(element)
     return () => observer.disconnect()
-  }, [hasMorePopular, loadingMorePopular, loadMorePopular])
+  }, [hasMorePopular, loadingMorePopular, loadMorePopular, popularLoading])
 
   const retryLoad = () => {
+    popularRequestVersionRef.current += 1
     setError('')
     setLoading(true)
+    setAniListError('')
+    setAniListLoading(true)
+    setAniListRankedError('')
+    setAniListRankedLoading(true)
     setPopularError('')
     setPopularLoading(true)
     setPopularComics([])
+    setNextPopularPage(1)
+    setHasMorePopular(false)
+    setLoadingMorePopular(false)
+    setPopularLoadMoreError('')
     setComics([])
     setRetry((value) => value + 1)
   }
 
+  const featuredSlides: UnifiedSlide[] = useMemo(() => {
+    const localSlides: UnifiedSlide[] = (popularComics.length > 0 ? popularComics : comics)
+      .slice(0, 3)
+      .map((comic) => ({
+        key: `comic-${comic.id}`,
+        to: `/comics/${comic.id}`,
+        title: comic.title,
+        coverUrl: comic.coverUrl,
+        description: `Tác giả: ${comic.authorName || 'Tác giả ẩn danh'} · ★ ${comic.ratingAvg?.toFixed(1) ?? '—'} · ${formatCount(comic.viewCount)} lượt đọc · ${publicationLabels[comic.publicationStatus] ?? comic.publicationStatus}.`,
+        badge: 'COMICHUB ĐỀ XUẤT',
+      }))
+    const aniSlides: UnifiedSlide[] = (aniListRanked.length > 0 ? aniListRanked : aniListUpdated)
+      .slice(0, Math.max(0, 5 - localSlides.length))
+      .map((media) => ({
+        key: `anilist-${media.id}`,
+        to: `/anilist/${media.id}`,
+        title: media.title,
+        coverUrl: media.coverUrl,
+        description: media.description
+          ? `${media.description.slice(0, 175)}${media.description.length > 175 ? '...' : ''}`
+          : `${media.authors.join(', ') || 'Manga tuyển chọn'} · ★ ${formatAniListScore(media.averageScore)} · ${media.genres.slice(0, 3).map((g) => ANILIST_GENRE_LABELS[g] ?? g).join(', ')}.`,
+        badge: 'WAKA · ANILIST ĐỀ XUẤT',
+      }))
+    return [...localSlides, ...aniSlides].slice(0, 5)
+  }, [aniListRanked, aniListUpdated, comics, popularComics])
+
+  const safeFeaturedIndex = featuredSlides.length > 0 ? featuredIndex % featuredSlides.length : 0
+  const activeFeatured = featuredSlides[safeFeaturedIndex] ?? null
+  const prevFeatured = featuredSlides.length > 1
+    ? featuredSlides[(safeFeaturedIndex - 1 + featuredSlides.length) % featuredSlides.length]
+    : null
+  const nextFeatured = featuredSlides.length > 2
+    ? featuredSlides[(safeFeaturedIndex + 1) % featuredSlides.length]
+    : null
+
+  const extraLocalCategories = useMemo(
+    () => categories.filter((category) => {
+      const normalized = `${category.name} ${category.slug}`.toLowerCase()
+      return !WAKA_GENRE_OPTIONS.some((option) => option.keywords.some((kw) => normalized.includes(kw)))
+    }),
+    [categories],
+  )
+
+  const selectedGenreLabel = selectedAniListGenre
+    ? (ANILIST_GENRE_LABELS[selectedAniListGenre] ?? selectedAniListGenre)
+    : selectedPopularCategoryId !== null
+      ? categories.find((c) => c.id === selectedPopularCategoryId)?.name
+      : undefined
+
+  const topTenItems: UnifiedRankItem[] = useMemo(() => {
+    const localItems: UnifiedRankItem[] = popularComics.map((comic) => ({
+      key: `rank-comic-${comic.id}`,
+      to: `/comics/${comic.id}`,
+      title: comic.title,
+      coverUrl: comic.coverUrl,
+      metaText: `★ ${comic.ratingAvg?.toFixed(1) ?? '—'} · ${formatCount(comic.viewCount)} lượt đọc`,
+    }))
+    const aniItems: UnifiedRankItem[] = aniListRanked.map((media) => ({
+      key: `rank-anilist-${media.id}`,
+      to: `/anilist/${media.id}`,
+      title: media.title,
+      coverUrl: media.coverUrl,
+      metaText: `★ ${formatAniListScore(media.averageScore)} · ${media.genres.slice(0, 2).map((g) => ANILIST_GENRE_LABELS[g] ?? g).join(', ') || 'Manga'}`,
+    }))
+    return [...localItems, ...aniItems].slice(0, 10)
+  }, [aniListRanked, popularComics])
+
+  const completedLocalComics = useMemo(
+    () => comics.filter((comic) => comic.publicationStatus === 'COMPLETED'),
+    [comics],
+  )
+
+  const initialStillLoading = loading && aniListLoading
+  const hasAnyContent = comics.length > 0 || aniListUpdated.length > 0 || aniListRanked.length > 0
+
+  const aniListExploreLink = useMemo(() => {
+    const params = new URLSearchParams()
+    params.set('sort', activeRankingSort)
+    if (selectedAniListGenre) params.set('genre', selectedAniListGenre)
+    return `/anilist?${params.toString()}`
+  }, [activeRankingSort, selectedAniListGenre])
+
   return (
-    <main className="reader-content">
-      {loading ? (
-        <Loading label="Đang tìm những câu chuyện hay..." />
-      ) : error ? (
-        <ErrorMessage message={error} onRetry={retryLoad} />
-      ) : comics.length === 0 ? (
-        <EmptyState
-          actionLabel="Thử tìm kiếm"
-          actionTo="/search"
-          description="Danh sách truyện công khai hiện chưa có nội dung."
-          title="Chưa có truyện để khám phá"
-        />
-      ) : (
-        <>
-          {featured && (
-            <section className="home-hero">
-              <div className="home-hero-copy">
-                <div className="hero-tags">
-                  <span className="hero-tag">MANGA</span>
-                  <span className="hero-tag hero-tag-live">● {featured.publicationStatus === 'COMPLETED'
-                    ? 'Đã hoàn thành'
-                    : featured.publicationStatus === 'HIATUS' ? 'Tạm ngưng' : 'Đang tiến hành'}</span>
-                </div>
-                <h1>{featured.title}</h1>
-                <p>
-                  {featured.authorName ? `Tác giả ${featured.authorName}. ` : ''}
-                  Khám phá câu chuyện và các chương mới nhất trên ComicHub.
-                </p>
-                {featuredChapterError && <p className="hero-chapter-error" role="status">{featuredChapterError}</p>}
-                <div className="featured-actions">
-                  <Link className="button button-primary" to={featuredChapter ? `/read/${featuredChapter.id}` : `/comics/${featured.id}`}>
-                    {featuredChapter ? 'Đọc ngay' : 'Xem truyện'} <span aria-hidden="true">→</span>
+    <main className="reader-content waka-home">
+      {registrationEmail && (
+        <p className="inline-notice" role="status">
+          Đăng ký thành công. Tài khoản của bạn đã sẵn sàng.
+          {' '}<Link to="/login">Đăng nhập</Link> để sử dụng các tính năng cá nhân.
+        </p>
+      )}
+
+      <section className="home-hero waka-hero">
+        {activeFeatured?.coverUrl && (
+          <div aria-hidden="true" className="waka-hero-backdrop">
+            <CoverImage src={activeFeatured.coverUrl} title="" />
+          </div>
+        )}
+        <div aria-hidden="true" className="waka-hero-vignette" />
+
+        <div className="waka-hero-inner">
+          <div className="home-hero-copy waka-hero-copy">
+            <div className="waka-hero-header-row">
+              <h1>Truyện tranh</h1>
+              <div className="waka-genre-select" ref={genreDropdownRef}>
+                <button
+                  aria-expanded={genreMenuOpen}
+                  className="waka-genre-trigger"
+                  onClick={() => setGenreMenuOpen((open) => !open)}
+                  type="button"
+                >
+                  <span>{selectedGenreLabel || 'Chọn thể loại'}</span>
+                  <span aria-hidden="true" className="waka-genre-caret">⌄</span>
+                </button>
+                {genreMenuOpen && (
+                  <div className="waka-genre-menu" role="menu">
+                    <button
+                      className={`waka-genre-option ${selectedAniListGenre === null && selectedPopularCategoryId === null ? 'is-selected' : ''}`}
+                      onClick={() => {
+                        selectGenreFilter(null, null)
+                        setGenreMenuOpen(false)
+                        document.getElementById('popular')?.scrollIntoView({ behavior: 'smooth' })
+                      }}
+                      type="button"
+                    >
+                      Tất cả thể loại
+                    </button>
+                    {WAKA_GENRE_OPTIONS.map((option) => (
+                      <button
+                        className={`waka-genre-option ${selectedAniListGenre === option.aniListGenre ? 'is-selected' : ''}`}
+                        key={option.aniListGenre}
+                        onClick={() => {
+                          selectGenreFilter(option.aniListGenre)
+                          setGenreMenuOpen(false)
+                          document.getElementById('popular')?.scrollIntoView({ behavior: 'smooth' })
+                        }}
+                        type="button"
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                    {extraLocalCategories.map((category) => (
+                      <button
+                        className={`waka-genre-option ${selectedPopularCategoryId === category.id && !selectedAniListGenre ? 'is-selected' : ''}`}
+                        key={category.id}
+                        onClick={() => {
+                          selectGenreFilter(null, category.id)
+                          setGenreMenuOpen(false)
+                          document.getElementById('popular')?.scrollIntoView({ behavior: 'smooth' })
+                        }}
+                        type="button"
+                      >
+                        {category.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <span className="waka-suggest-badge">
+              {activeFeatured?.badge ?? 'COMICHUB ĐỀ XUẤT'}
+            </span>
+
+            {activeFeatured ? (
+              <>
+                <h2 className="waka-hero-featured-title">{activeFeatured.title}</h2>
+                <p className="waka-hero-desc">{activeFeatured.description}</p>
+                <div className="featured-actions waka-hero-actions">
+                  <Link className="button button-primary waka-read-cta" to={activeFeatured.to}>
+                    <span aria-hidden="true">📖</span> Đọc truyện
                   </Link>
-                  <Link className="button button-secondary" to={`/comics/${featured.id}`}>Xem chi tiết</Link>
+                  <Link
+                    aria-label="Khám phá kho truyện"
+                    className="waka-circle-action"
+                    title="Tìm kiếm & khám phá"
+                    to="/anilist"
+                  >
+                    ♡
+                  </Link>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2 className="waka-hero-featured-title">Mỗi trang truyện, một thế giới mới</h2>
+                <p className="waka-hero-desc">
+                  Khám phá truyện mới cập nhật, bảng xếp hạng thịnh hành và đọc chương trực tiếp trên ComicHub.
+                </p>
+                <div className="featured-actions waka-hero-actions">
+                  <Link className="button button-primary waka-read-cta" to="/anilist">
+                    Khám phá AniList
+                  </Link>
+                  <Link className="button button-secondary" to="/search">Tìm truyện</Link>
+                </div>
+              </>
+            )}
+          </div>
+
+          {featuredSlides.length > 0 && (
+            <div className="waka-coverflow" aria-label="Truyện đề xuất nổi bật">
+              <div className="waka-coverflow-stage">
+                {prevFeatured && (
+                  <button
+                    aria-label={`Xem ${prevFeatured.title}`}
+                    className="waka-coverflow-slide is-left"
+                    onClick={() => setFeaturedIndex((safeFeaturedIndex - 1 + featuredSlides.length) % featuredSlides.length)}
+                    type="button"
+                  >
+                    <CoverImage src={prevFeatured.coverUrl} title={prevFeatured.title} />
+                  </button>
+                )}
+                {activeFeatured && (
+                  <Link
+                    aria-label={`Mở truyện ${activeFeatured.title}`}
+                    className="waka-coverflow-slide is-center"
+                    to={activeFeatured.to}
+                  >
+                    <CoverImage src={activeFeatured.coverUrl} title={activeFeatured.title} />
+                    <span aria-hidden="true" className="book-border" />
+                  </Link>
+                )}
+                {nextFeatured && (
+                  <button
+                    aria-label={`Xem ${nextFeatured.title}`}
+                    className="waka-coverflow-slide is-right"
+                    onClick={() => setFeaturedIndex((safeFeaturedIndex + 1) % featuredSlides.length)}
+                    type="button"
+                  >
+                    <CoverImage src={nextFeatured.coverUrl} title={nextFeatured.title} />
+                  </button>
+                )}
+              </div>
+
+              {featuredSlides.length > 1 && (
+                <div className="waka-coverflow-controls">
+                  <button
+                    aria-label="Truyện đề xuất trước"
+                    className="waka-coverflow-arrow"
+                    onClick={() => setFeaturedIndex((safeFeaturedIndex - 1 + featuredSlides.length) % featuredSlides.length)}
+                    type="button"
+                  >
+                    ‹
+                  </button>
+                  <div className="waka-coverflow-dots">
+                    {featuredSlides.map((slide, index) => (
+                      <button
+                        aria-label={`Chọn ${slide.title}`}
+                        className={`waka-coverflow-dot ${index === safeFeaturedIndex ? 'is-active' : ''}`}
+                        key={slide.key}
+                        onClick={() => setFeaturedIndex(index)}
+                        type="button"
+                      />
+                    ))}
+                  </div>
+                  <button
+                    aria-label="Truyện đề xuất tiếp theo"
+                    className="waka-coverflow-arrow"
+                    onClick={() => setFeaturedIndex((safeFeaturedIndex + 1) % featuredSlides.length)}
+                    type="button"
+                  >
+                    ›
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {initialStillLoading ? (
+        <Loading label="Đang tải kho truyện khám phá..." />
+      ) : !hasAnyContent && (error || aniListError) ? (
+        <ErrorMessage message={error || aniListError} onRetry={retryLoad} />
+      ) : !hasAnyContent ? (
+        <div className="waka-container-block" id="popular">
+          <EmptyState
+            actionLabel="Mở kho AniList"
+            actionTo="/anilist"
+            description="Hiện chưa có truyện để hiển thị trên trang khám phá."
+            title="Chưa có truyện để khám phá"
+          />
+        </div>
+      ) : (
+        <div className="waka-sections">
+          {/* Section 1: Chương mới cập nhật (ComicHub + AniList) */}
+          <section className="waka-section">
+            <div className="section-heading">
+              <div><h2>Chương mới cập nhật</h2></div>
+              <Link className="section-link" to={comics.length > 0 ? '/updates' : '/anilist?sort=UPDATED_AT_DESC'}>
+                Xem tất cả <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+            {(error || aniListError) && (
+              <p className="inline-notice" role="status">
+                {error || aniListError}{' '}
+                <button className="text-button" onClick={retryLoad} type="button">Thử lại</button>
+              </p>
+            )}
+            <div className="waka-updates-grid">
+              {comics.map((comic) => (
+                <article className="waka-update-card" key={`local-${comic.id}`}>
+                  <Link className="waka-update-cover" to={`/comics/${comic.id}`}>
+                    <CoverImage src={comic.coverUrl} title={comic.title} />
+                    <span aria-hidden="true" className="book-border" />
+                  </Link>
+                  <div className="waka-update-meta">
+                    <span className="waka-update-time">
+                      ComicHub · {publicationLabels[comic.publicationStatus] ?? comic.publicationStatus}
+                    </span>
+                    <Link className="waka-update-title" to={`/comics/${comic.id}`}>
+                      {comic.title}
+                    </Link>
+                    <Link className="waka-update-chapter" to={`/comics/${comic.id}`}>
+                      ★ {comic.ratingAvg?.toFixed(1) ?? '—'} · {formatCount(comic.viewCount)} lượt đọc
+                    </Link>
+                    <span className="waka-update-genres">
+                      {comic.authorName || 'Tác giả ẩn danh'} · {formatCount(comic.ratingCount)} đánh giá
+                    </span>
+                  </div>
+                </article>
+              ))}
+              {aniListUpdated.map((media) => (
+                <article className="waka-update-card" key={`anilist-${media.id}`}>
+                  <Link className="waka-update-cover" to={`/anilist/${media.id}`}>
+                    <CoverImage src={media.coverUrl} title={media.title} />
+                    <span aria-hidden="true" className="book-border" />
+                  </Link>
+                  <div className="waka-update-meta">
+                    <span className="waka-update-time">
+                      {formatAniListRelativeTime(media.updatedAt)}
+                    </span>
+                    <Link className="waka-update-title" to={`/anilist/${media.id}`}>
+                      {media.title}
+                    </Link>
+                    <Link className="waka-update-chapter" to={`/anilist/${media.id}`}>
+                      Đọc chương · ★ {formatAniListScore(media.averageScore)}
+                    </Link>
+                    <span className="waka-update-genres">
+                      {media.genres.slice(0, 3).map((g) => ANILIST_GENRE_LABELS[g] ?? g).join(', ') || 'Manga'}
+                    </span>
+                  </div>
+                </article>
+              ))}
+            </div>
+            <div aria-hidden="true" ref={latestSentinel} />
+            {comicLoadMoreError ? (
+              <p className="inline-notice" role="status">
+                {comicLoadMoreError}{' '}
+                <button className="text-button" onClick={() => { setHasMoreComics(true); setComicLoadMoreError('') }} type="button">Thử lại</button>
+              </p>
+            ) : loadingMoreComics ? <Loading label="Đang tải thêm truyện mới..." /> : null}
+          </section>
+
+          {/* Section 2: Bảng xếp hạng Top 10 & Phân loại theo thể loại kiểu Waka */}
+          <section className="waka-section" id="popular">
+            <div className="section-heading waka-ranking-heading">
+              <div>
+                <h2>
+                  Bảng xếp hạng Truyện tranh
+                  {selectedGenreLabel ? ` · ${selectedGenreLabel}` : ''}
+                </h2>
+              </div>
+              <div className="waka-ranking-header-right">
+                <div aria-label="Tiêu chí xếp hạng" className="waka-ranking-tabs" role="tablist">
+                  {WAKA_RANKING_TABS.map((tab) => (
+                    <button
+                      aria-selected={activeRankingSort === tab.sort}
+                      className={`waka-ranking-tab ${activeRankingSort === tab.sort ? 'is-active' : ''}`}
+                      key={tab.sort}
+                      onClick={() => selectRankingTab(tab.sort)}
+                      role="tab"
+                      type="button"
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <Link className="section-link" to={aniListExploreLink}>
+                  Xem tất cả <span aria-hidden="true">→</span>
+                </Link>
+              </div>
+            </div>
+
+            <div aria-label="Phân loại truyện theo thể loại" className="category-pills home-category-pills" role="group">
+              <button
+                aria-pressed={selectedAniListGenre === null && selectedPopularCategoryId === null}
+                className={`category-pill ${selectedAniListGenre === null && selectedPopularCategoryId === null ? 'is-selected' : ''}`}
+                onClick={() => selectGenreFilter(null, null)}
+                type="button"
+              >
+                Tất cả
+              </button>
+              {WAKA_GENRE_OPTIONS.map((option) => (
+                <button
+                  aria-pressed={selectedAniListGenre === option.aniListGenre}
+                  className={`category-pill ${selectedAniListGenre === option.aniListGenre ? 'is-selected' : ''}`}
+                  key={option.aniListGenre}
+                  onClick={() => selectGenreFilter(option.aniListGenre)}
+                  type="button"
+                >
+                  {option.label}
+                </button>
+              ))}
+              {extraLocalCategories.map((category) => (
+                <button
+                  aria-pressed={selectedPopularCategoryId === category.id && !selectedAniListGenre}
+                  className={`category-pill ${selectedPopularCategoryId === category.id && !selectedAniListGenre ? 'is-selected' : ''}`}
+                  key={category.id}
+                  onClick={() => selectGenreFilter(null, category.id)}
+                  type="button"
+                >
+                  {category.name}
+                </button>
+              ))}
+            </div>
+
+            {(popularLoading && aniListRankedLoading) ? (
+              <Loading label="Đang tải bảng xếp hạng truyện..." />
+            ) : (popularError && aniListRankedError) ? (
+              <ErrorMessage message={aniListRankedError || popularError} onRetry={retryLoad} />
+            ) : topTenItems.length === 0 ? (
+              <EmptyState
+                description="Chưa có truyện thuộc thể loại đã chọn."
+                title="Không có truyện phù hợp"
+              />
+            ) : (
+              <>
+                <div className="waka-rank-carousel">
+                  {topTenItems.map((item, index) => {
+                    const rankClass = index === 0
+                      ? 'bg-rank-1'
+                      : index === 1
+                        ? 'bg-rank-2'
+                        : index === 2
+                          ? 'bg-rank-3'
+                          : 'bg-rank-default'
+                    return (
+                      <article className="waka-rank-card" key={item.key}>
+                        <Link className="waka-rank-cover-link" to={item.to}>
+                          <CoverImage src={item.coverUrl} title={item.title} />
+                          <span aria-hidden="true" className="book-border" />
+                          <span aria-hidden="true" className={`waka-rank-overlay ${rankClass}`} />
+                          <span aria-hidden="true" className="label-rank">{index + 1}</span>
+                        </Link>
+                        <Link className="comic-card-title waka-rank-title" to={item.to}>
+                          {item.title}
+                        </Link>
+                        <span className="waka-rank-submeta">{item.metaText}</span>
+                      </article>
+                    )
+                  })}
+                </div>
+
+                {(popularComics.length > 0 || aniListRanked.length > 0) && (
+                  <div className="waka-subsection">
+                    <div className="section-heading">
+                      <div>
+                        <h3 className="waka-subsection-title">
+                          Tuyển chọn theo {selectedGenreLabel ? `thể loại ${selectedGenreLabel}` : 'bảng xếp hạng'}
+                        </h3>
+                      </div>
+                      <Link className="section-link" to={aniListExploreLink}>
+                        Mở toàn bộ danh sách <span aria-hidden="true">→</span>
+                      </Link>
+                    </div>
+                    <div className="comic-grid waka-portrait-grid">
+                      {popularComics.map((comic) => <ComicCard comic={comic} key={`grid-comic-${comic.id}`} />)}
+                      {aniListRanked.slice(0, 10).map((media) => (
+                        <AniListCard key={`grid-anilist-${media.id}`} media={media} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            <div aria-hidden="true" ref={popularSentinel} />
+            {popularLoadMoreError ? (
+              <p className="inline-notice" role="status">
+                {popularLoadMoreError}{' '}
+                <button className="text-button" onClick={() => { setHasMorePopular(true); setPopularLoadMoreError('') }} type="button">Thử lại</button>
+              </p>
+            ) : loadingMorePopular ? <Loading label="Đang tải thêm truyện phổ biến..." /> : null}
+          </section>
+
+          {/* Section 3: Waka Gradient Block — Truyện đã hoàn thành */}
+          {(completedLocalComics.length > 0 || aniListFinished.length > 0) && (
+            <section className="waka-gradient-block">
+              <div className="waka-split-row">
+                <div className="waka-split-intro">
+                  <span aria-hidden="true" className="waka-split-icon">♛</span>
+                  <h2>Truyện hoàn thành</h2>
+                  <Link className="waka-split-more" to="/anilist?status=FINISHED&sort=POPULARITY_DESC">
+                    Xem tất cả <span aria-hidden="true">›</span>
+                  </Link>
+                </div>
+                <div className="waka-horizontal-cards">
+                  {completedLocalComics.slice(0, 4).map((comic) => (
+                    <ComicCard comic={comic} key={`done-comic-${comic.id}`} />
+                  ))}
+                  {aniListFinished.map((media) => (
+                    <AniListCard key={`done-anilist-${media.id}`} media={media} />
+                  ))}
                 </div>
               </div>
             </section>
           )}
 
-          <div className="home-columns">
-            <div className="home-feed">
-              <section className="reader-section home-section">
-                <div className="section-heading">
-                  <div><h2>Truyện mới cập nhật</h2></div>
-                  <Link className="section-link" to="/updates">Xem tất cả <span aria-hidden="true">→</span></Link>
-                </div>
-                <div className="comic-grid home-card-grid">
-                  {comics.map((comic) => <ComicCard comic={comic} key={comic.id} />)}
-                </div>
-                <div aria-hidden="true" ref={latestSentinel} />
-                {comicLoadMoreError ? (
-                  <p className="inline-notice" role="status">{comicLoadMoreError} <button className="text-button" onClick={() => { setHasMoreComics(true); setComicLoadMoreError('') }} type="button">Thử lại</button></p>
-                ) : loadingMoreComics ? <Loading label="Đang tải thêm truyện mới..." /> : null}
-              </section>
-
-              <section className="reader-section home-section">
-                <div className="section-heading">
-                  <div><h2>Truyện phổ biến theo thể loại</h2></div>
-                  <Link className="section-link" to="/search">Xem tất cả <span aria-hidden="true">→</span></Link>
-                </div>
-                {categories.length > 0 ? (
-                  <div className="category-pills home-category-pills">
-                    <Link className="category-pill is-selected" to="/search">Tất cả</Link>
-                    {categories.slice(0, 7).map((category) => (
-                      <Link
-                        className="category-pill"
-                        key={category.id}
-                        to={`/search?categoryId=${category.id}`}
-                      >
-                        {category.name}
-                      </Link>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="muted-copy">{categoryError || 'Chưa có thể loại nào được tạo.'}</p>
-                )}
-                <div className="comic-grid home-card-grid popular-grid">
-                  {popularComics.map((comic) => <ComicCard comic={comic} key={comic.id} />)}
-                </div>
-                {popularLoading ? <Loading label="Đang tải truyện phổ biến..." /> : popularError ? (
-                  <p className="inline-notice" role="status">{popularError}</p>
-                ) : null}
-                <div aria-hidden="true" ref={popularSentinel} />
-                {popularLoadMoreError ? (
-                  <p className="inline-notice" role="status">{popularLoadMoreError} <button className="text-button" onClick={() => { setHasMorePopular(true); setPopularLoadMoreError('') }} type="button">Thử lại</button></p>
-                ) : loadingMorePopular ? <Loading label="Đang tải thêm truyện phổ biến..." /> : null}
-              </section>
-            </div>
-
-            <aside className="home-sidebar">
-              <ReaderAiChat />
-
-              <section className="home-side-card">
-                <div className="side-card-heading">
-                  <span className="side-card-icon">◷</span>
-                  <div><strong>Chế độ đọc tập trung</strong><small>Tối ưu cho màn hình đêm</small></div>
-                  <span className="side-card-note">Tự động</span>
-                </div>
-              </section>
-
-              {isAuthenticated && (
-                <section className="home-side-card">
-                  <div className="section-heading side-section-heading">
-                    <div><h2>Đọc tiếp</h2></div>
-                    <Link className="section-link" to="/reader/history">Tất cả</Link>
-                  </div>
-                  {visibleHistoryError ? (
-                    <p className="inline-notice" role="status">{visibleHistoryError}</p>
-                  ) : visibleHistory.length ? (
-                    <div className="continue-list side-continue-list">
-                      {visibleHistory.slice(0, 3).map((item) => (
-                        <Link className="continue-card" key={item.id} to={`/read/${item.chapterId}?page=${item.lastPageNumber}`}>
-                          <CoverImage src={item.comicCoverUrl} title={item.comicTitle} />
-                          <span className="continue-copy">
-                            <strong>{item.comicTitle}</strong>
-                            <span>Ch. {item.chapterNumber} · Trang {item.lastPageNumber}/{item.pageCount}</span>
-                            <span className="continue-date">{formatDate(item.readAt)}</span>
-                          </span>
-                          <span className="continue-arrow" aria-hidden="true">→</span>
-                        </Link>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="muted-copy">Lịch sử đọc sẽ hiện ở đây khi bạn bắt đầu đọc.</p>
-                  )}
-                </section>
-              )}
-            </aside>
-          </div>
-        </>
+        </div>
       )}
     </main>
   )

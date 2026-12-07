@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
 import { Loading } from '../../components/common/Loading'
+import { CreatorPageImage } from '../../components/creator/CreatorPageImage'
 import { chapterApi } from '../../services/api/chapterApi'
 import { getApiErrorMessage } from '../../services/api/apiClient'
 import { creatorApi } from '../../services/api/creatorApi'
@@ -270,7 +271,7 @@ export function ChapterPagesPage() {
                 <div className="creator-page-grid">
                 {pages.map((page, index) => (
                   <article className="creator-page-card" key={page.id}>
-                    <img alt={`Trang ${page.pageNumber}`} src={chapterApi.imageUrl(page.imageUrl)} />
+                    <CreatorPageImage alt={`Trang ${page.pageNumber}`} src={page.imageUrl} />
                     <div className="creator-page-card__caption">
                       <span>Trang {page.pageNumber}</span>
                       {canEditPages && (

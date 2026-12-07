@@ -58,6 +58,15 @@ Chat request gồm `message` (1–500 ký tự), `history` (tối đa 8 tin nh�
 
 Các lời chào ngắn thông dụng như `hi` và `xin chào` được phản hồi trực tiếp, không gọi model. Tin nhắn cần tư vấn/gợi ý truyện vẫn dùng catalog và Gemini. Tích hợp bằng Spring AI 2.0.0 + Gemini. Cấu hình riêng ở backend: `AI_ENABLED=true`, `SPRING_AI_MODEL_CHAT=google-genai`, `GOOGLE_AI_API_KEY` và tùy chọn `GOOGLE_AI_MODEL` (mặc định `gemini-3.8-flash`). Không đặt API key trong frontend hoặc commit file `.env`.
 
+## Creator AI review
+| Method | Endpoint | Mục đích/trạng thái |
+|---|---|---|
+| POST | `/api/creator/ai/chat` | Cần role `AUTHOR` và gói `CREATOR` đang hoạt động; chỉ review truyện do tài khoản hiện tại sở hữu |
+
+Request gồm `message` (1–500 ký tự), `comicId`, `chapterId` (tùy chọn; bỏ qua để review mô tả truyện) và `conversationId` (null để tạo hội thoại hoặc ID thuộc user hiện tại). Nếu chọn chapter, lượt đầu gửi tối đa 8 trang được lấy mẫu rải đều trong chapter, giới hạn tổng payload ảnh 20 MB; các lượt tiếp theo chỉ gửi lịch sử review để giảm độ trễ. Chapter chưa có trang trả `400`, nội dung quá lớn trả `413`. Mô tả/chapter được gửi tới nhà cung cấp AI backend đã cấu hình để phân tích. Không nhận nội dung truyện tùy ý hoặc ID chapter không thuộc truyện của tác giả. Hội thoại dùng chung bảng lưu lịch sử hiện có; không cần migration mới.
+
+AI chỉ có thể tra cứu truyện đã xuất bản trong ComicHub; không mở link hoặc đọc tác phẩm bên ngoài. Cấu hình retry giới hạn số lần thử lại ở mức 2 với backoff ngắn để tránh chờ lâu khi provider lỗi; lỗi provider hoặc response không hợp lệ trả `502`.
+
 ## AI comic moderation
 
 Khi AUTHOR gửi truyện duyệt, Spring AI chỉ đánh giá tên và mô tả; không gửi ảnh bìa hoặc trang truyện. Quyết định APPROVE/REJECT chỉ tự động khi confidence từ `0.90` và thuộc nhóm rõ ràng; kết quả không chắc chắn, lỗi model hoặc thiếu cấu hình giữ truyện ở `PENDING`. AI duyệt sẽ chuyển sang `APPROVED` nhưng không tự xuất bản; ADMIN kiểm tra hàng đợi đã duyệt và thực hiện publish. Chapter vẫn có hàng đợi duyệt riêng. Bật bằng `COMIC_MODERATION_AI_ENABLED=true` cùng cấu hình Google GenAI.
