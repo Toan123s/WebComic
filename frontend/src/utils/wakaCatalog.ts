@@ -6,6 +6,12 @@ export interface WakaGenreOption {
   keywords: string[]
 }
 
+export interface LocalGenreCategory {
+  id: number
+  name: string
+  slug: string
+}
+
 export const WAKA_GENRE_OPTIONS: WakaGenreOption[] = [
   { aniListGenre: 'Action', label: 'Hành động', keywords: ['hành động', 'action', 'võ thuật'] },
   { aniListGenre: 'Romance', label: 'Ngôn tình / Lãng mạn', keywords: ['ngôn tình', 'lãng mạn', 'tình cảm', 'romance'] },
@@ -20,6 +26,30 @@ export const WAKA_GENRE_OPTIONS: WakaGenreOption[] = [
   { aniListGenre: 'Sci-Fi', label: 'Khoa học viễn tưởng', keywords: ['sci-fi', 'khoa học'] },
   { aniListGenre: 'Sports', label: 'Thể thao', keywords: ['thể thao', 'sports'] },
 ]
+
+export function findLocalCategoryIdForAniListGenre(
+  aniListGenre: string | null,
+  categories: readonly LocalGenreCategory[],
+): number | null {
+  if (!aniListGenre || !categories.length) return null
+  const option = WAKA_GENRE_OPTIONS.find((item) => item.aniListGenre === aniListGenre)
+  const keywords = option ? option.keywords : [aniListGenre.toLowerCase()]
+  const matched = categories.find((category) => {
+    const normalized = `${category.name} ${category.slug}`.toLowerCase()
+    return keywords.some((keyword) => normalized.includes(keyword))
+  })
+  return matched?.id ?? null
+}
+
+export function findAniListGenreForLocalCategory(
+  category: LocalGenreCategory | undefined,
+): string | null {
+  if (!category) return null
+  const normalized = `${category.name} ${category.slug}`.toLowerCase()
+  return WAKA_GENRE_OPTIONS.find((option) => (
+    option.keywords.some((keyword) => normalized.includes(keyword))
+  ))?.aniListGenre ?? null
+}
 
 export const WAKA_RANKING_TABS: Array<{ sort: AniListSort; label: string }> = [
   { sort: 'TRENDING_DESC', label: 'Thịnh hành' },

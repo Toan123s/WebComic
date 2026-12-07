@@ -14,5 +14,9 @@ public interface BookmarkRepository extends JpaRepository<Bookmark, Long> {
 
     boolean existsByUser_IdAndComic_Id(Long userId, Long comicId);
 
+    Optional<Bookmark> findByUser_IdAndAniListMediaId(Long userId, Long aniListMediaId);
+
+    boolean existsByUser_IdAndAniListMediaId(Long userId, Long aniListMediaId);
+
     Optional<Bookmark> findByIdAndUser_Id(Long id, Long userId);
 }

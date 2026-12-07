@@ -30,6 +30,23 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
             @Param("viewerId") Long viewerId,
             @Param("moderatorView") boolean moderatorView);
 
+    @EntityGraph(attributePaths = {"user", "parent", "hiddenBy"})
+    @Query("""
+            SELECT comment
+            FROM Comment comment
+            WHERE comment.aniListMediaId = :aniListMediaId
+              AND comment.chapter IS NULL
+              AND comment.status <> 'DELETED'
+              AND (comment.status = 'VISIBLE'
+                   OR (:viewerId IS NOT NULL AND comment.user.id = :viewerId)
+                   OR :moderatorView = true)
+            ORDER BY comment.createdAt ASC, comment.id ASC
+            """)
+    List<Comment> findVisibleAniListForViewer(
+            @Param("aniListMediaId") Long aniListMediaId,
+            @Param("viewerId") Long viewerId,
+            @Param("moderatorView") boolean moderatorView);
+
     @EntityGraph(attributePaths = {"user", "comic", "chapter", "parent", "hiddenBy"})
     List<Comment> findByStatusOrderByCreatedAtAsc(String status);
 

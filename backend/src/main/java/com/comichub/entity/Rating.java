@@ -10,7 +10,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -21,11 +20,7 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(
-        name = "ratings",
-        uniqueConstraints = @UniqueConstraint(
-                name = "UQ_ratings_user_comic",
-                columnNames = {"user_id", "comic_id"}))
+@Table(name = "ratings")
 @EntityListeners(AuditingEntityListener.class)
 @Getter
 @Setter
@@ -41,8 +36,14 @@ public class Rating {
     private User user;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "comic_id", nullable = false)
+    @JoinColumn(name = "comic_id")
     private Comic comic;
+
+    @Column(name = "anilist_media_id")
+    private Long aniListMediaId;
+
+    @Column(name = "anilist_title", length = 300, columnDefinition = "NVARCHAR(300)")
+    private String aniListTitle;
 
     // Cột SQL Server là TINYINT (CHECK 1..5) nên dùng Byte + columnDefinition
     // để ddl-auto=validate khớp kiểu dữ liệu.

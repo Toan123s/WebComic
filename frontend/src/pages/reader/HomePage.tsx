@@ -17,6 +17,7 @@ import {
   ANILIST_GENRE_LABELS,
   WAKA_GENRE_OPTIONS,
   WAKA_RANKING_TABS,
+  findLocalCategoryIdForAniListGenre,
   formatAniListRelativeTime,
   formatAniListScore,
 } from '../../utils/wakaCatalog'
@@ -210,16 +211,10 @@ export function HomePage() {
     return () => document.removeEventListener('mousedown', handleOutside)
   }, [])
 
-  const findMatchingLocalCategoryId = useCallback((aniListGenre: string | null): number | null => {
-    if (!aniListGenre || !categories.length) return null
-    const option = WAKA_GENRE_OPTIONS.find((item) => item.aniListGenre === aniListGenre)
-    const keywords = option ? option.keywords : [aniListGenre.toLowerCase()]
-    const matched = categories.find((category) => {
-      const normalized = `${category.name} ${category.slug}`.toLowerCase()
-      return keywords.some((kw) => normalized.includes(kw))
-    })
-    return matched?.id ?? null
-  }, [categories])
+  const findMatchingLocalCategoryId = useCallback(
+    (aniListGenre: string | null) => findLocalCategoryIdForAniListGenre(aniListGenre, categories),
+    [categories],
+  )
 
   const selectGenreFilter = (aniListGenre: string | null, explicitLocalCategoryId?: number | null) => {
     const nextLocalId = explicitLocalCategoryId !== undefined

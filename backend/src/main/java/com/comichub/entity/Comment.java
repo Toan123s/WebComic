@@ -31,8 +31,14 @@ public class Comment {
     private User user;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "comic_id", nullable = false)
+    @JoinColumn(name = "comic_id")
     private Comic comic;
+
+    @Column(name = "anilist_media_id")
+    private Long aniListMediaId;
+
+    @Column(name = "anilist_title", length = 300, columnDefinition = "NVARCHAR(300)")
+    private String aniListTitle;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "chapter_id")

@@ -77,7 +77,9 @@ export function CommentModerationPage() {
                     <div>
                       <h3>{comment.username} <span className="admin-muted">· Bình luận #{comment.id}</span></h3>
                       <p>
-                        Truyện #{comment.comicId}
+                        {comment.anilistMediaId !== null
+                          ? `Manga AniList #${comment.anilistMediaId}${comment.anilistTitle ? ` · ${comment.anilistTitle}` : ''}`
+                          : `Truyện #${comment.comicId}`}
                         {comment.chapterId !== null && ` · Chương #${comment.chapterId}`}
                         {comment.parentId !== null && ` · Trả lời bình luận #${comment.parentId}`}
                         <span className="admin-subline">Gửi lúc {formatAdminDate(comment.createdAt)} · Người dùng #{comment.userId}</span>

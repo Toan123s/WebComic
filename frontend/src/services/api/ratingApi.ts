@@ -19,4 +19,17 @@ export const ratingApi = {
     )
     return data
   },
+
+  async getAniListRating(mediaId: number): Promise<Rating> {
+    const { data } = await apiClient.get<Rating>(`/api/anilist/${mediaId}/rating`)
+    return data
+  },
+
+  async rateAniList(mediaId: number, request: RatingRequest): Promise<Rating> {
+    const { data } = await apiClient.put<Rating>(
+      `/api/anilist/${mediaId}/rating`,
+      request,
+    )
+    return data
+  },
 }

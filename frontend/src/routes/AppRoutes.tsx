@@ -5,6 +5,7 @@ import { ReaderLayout } from '../layouts/ReaderLayout'
 import { WorkspaceLayout } from '../layouts/WorkspaceLayout'
 import { getApiErrorMessage } from '../services/api/apiClient'
 import { subscriptionApi } from '../services/api/subscriptionApi'
+import { AdminLoginPage } from '../pages/auth/AdminLoginPage'
 import { LoginPage } from '../pages/auth/LoginPage'
 import { RegisterPage } from '../pages/auth/RegisterPage'
 import { OAuthCallbackPage } from '../pages/auth/OAuthCallbackPage'
@@ -68,7 +69,12 @@ function CreatorPlansRoute() {
 function RequireAuthenticated() {
   const { isAuthenticated } = useAuth()
   const location = useLocation()
-  return isAuthenticated ? <Outlet /> : <Navigate replace state={{ from: location }} to="/login" />
+  const loginPath = location.pathname === '/admin' || location.pathname.startsWith('/admin/')
+    ? '/admin/login'
+    : '/login'
+  return isAuthenticated
+    ? <Outlet />
+    : <Navigate replace state={{ from: location }} to={loginPath} />
 }
 
 function RequireActiveCreatorPlan() {
@@ -105,12 +111,15 @@ function RequireActiveCreatorPlan() {
   return <Outlet />
 }
 
-function RequireRoles({ roles }: { roles: string[] }) {
+function RequireRoles({ roles, loginPath }: { roles: string[]; loginPath?: string }) {
   const { session } = useAuth()
+  const location = useLocation()
   const userRoles = session?.roles ?? []
-  return roles.some((role) => userRoles.includes(role))
-    ? <Outlet />
-    : <Navigate replace to={getRoleHomePath(userRoles)} />
+  if (roles.some((role) => userRoles.includes(role))) return <Outlet />
+  if (loginPath && !hasWorkspaceRole(userRoles)) {
+    return <Navigate replace state={{ from: location }} to={loginPath} />
+  }
+  return <Navigate replace to={getRoleHomePath(userRoles)} />
 }
 
 function RouteTable() {
@@ -162,7 +171,7 @@ function RouteTable() {
           </Route>
         </Route>
         <Route element={<WorkspaceLayout kind="admin" />} path="/admin">
-          <Route element={<RequireRoles roles={['ADMIN']} />}>
+          <Route element={<RequireRoles loginPath="/admin/login" roles={['ADMIN']} />}>
             <Route element={<AdminDashboardPage />} index />
             <Route element={<UserManagementPage />} path="users" />
             <Route element={<CategoryManagementPage />} path="categories" />
@@ -170,13 +179,14 @@ function RouteTable() {
             <Route element={<ModerationLogsPage />} path="logs" />
             <Route element={<AdminProfilePage />} path="profile" />
           </Route>
-          <Route element={<RequireRoles roles={['ADMIN', 'MODERATOR']} />}>
+          <Route element={<RequireRoles loginPath="/admin/login" roles={['ADMIN', 'MODERATOR']} />}>
             <Route element={<ComicManagementPage />} path="comics" />
             <Route element={<ReportManagementPage />} path="reports" />
             <Route element={<CommentModerationPage />} path="comments" />
           </Route>
         </Route>
       </Route>
+      <Route element={<AdminLoginPage />} path="/admin/login" />
       <Route element={<LoginPage />} path="/login" />
       <Route element={<RegisterPage />} path="/register" />
       <Route element={<RegisterPage creatorSignup />} path="/register/creator" />

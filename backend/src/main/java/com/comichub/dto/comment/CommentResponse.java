@@ -13,6 +13,8 @@ public record CommentResponse(
         String status,
         String moderationReason,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        Long anilistMediaId,
+        String anilistTitle
 ) {
 }

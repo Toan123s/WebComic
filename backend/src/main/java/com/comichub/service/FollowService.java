@@ -21,6 +21,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.Objects;
@@ -32,8 +33,9 @@ public class FollowService {
 
     private static final String COMIC = "COMIC";
     private static final String CREATOR = "CREATOR";
+    private static final String ANILIST = "ANILIST";
     private static final String PUBLISHED = "PUBLISHED";
-    private static final Set<String> TARGET_TYPES = Set.of(COMIC, CREATOR);
+    private static final Set<String> TARGET_TYPES = Set.of(COMIC, CREATOR, ANILIST);
 
     private final FollowRepository followRepository;
     private final ComicRepository comicRepository;
@@ -79,8 +81,8 @@ public class FollowService {
         Follow follow = new Follow();
         follow.setUser(follower);
         follow.setTargetType(targetType);
-        follow.setNotifyEnabled(
-                request.notifyEnabled() == null || request.notifyEnabled());
+        follow.setNotifyEnabled(!ANILIST.equals(targetType)
+                && (request.notifyEnabled() == null || request.notifyEnabled()));
         follow.setCreatedAt(LocalDateTime.now());
 
         if (COMIC.equals(targetType)) {
@@ -94,7 +96,7 @@ public class FollowService {
                 throw new DuplicateResourceException("Bạn đã theo dõi truyện này");
             }
             follow.setComic(comic);
-        } else {
+        } else if (CREATOR.equals(targetType)) {
             User creator = userRepository.findById(request.targetId())
                     .filter(value -> "ACTIVE".equals(value.getStatus())
                             && userRoleRepository.findRoleNamesByUserId(value.getId())
@@ -109,6 +111,18 @@ public class FollowService {
                 throw new DuplicateResourceException("Bạn đã theo dõi creator này");
             }
             follow.setCreator(creator);
+        } else {
+            if (request.targetName() == null || request.targetName().isBlank()
+                    || request.targetName().trim().length() > 300) {
+                throw new IllegalArgumentException("Tên manga AniList không hợp lệ");
+            }
+            if (followRepository.existsByUser_IdAndTargetTypeAndAniListMediaId(
+                    follower.getId(), ANILIST, request.targetId())) {
+                throw new DuplicateResourceException("Bạn đã theo dõi manga này");
+            }
+            follow.setAniListMediaId(request.targetId());
+            follow.setAniListTitle(request.targetName().trim());
+            follow.setAniListCoverUrl(normalizeCoverUrl(request.targetImageUrl()));
         }
 
         return toResponse(followRepository.save(follow));
@@ -146,6 +160,17 @@ public class FollowService {
                     comic.getId(),
                     comic.getTitle(),
                     comic.getCoverUrl(),
+                    follow.getNotifyEnabled(),
+                    follow.getCreatedAt());
+        }
+
+        if (ANILIST.equals(follow.getTargetType())) {
+            return new FollowResponse(
+                    follow.getId(),
+                    follow.getTargetType(),
+                    follow.getAniListMediaId(),
+                    follow.getAniListTitle(),
+                    follow.getAniListCoverUrl(),
                     follow.getNotifyEnabled(),
                     follow.getCreatedAt());
         }
@@ -198,9 +223,22 @@ public class FollowService {
         }
         String normalized = targetType.trim().toUpperCase(Locale.ROOT);
         if (!TARGET_TYPES.contains(normalized)) {
-            throw new IllegalArgumentException("targetType phải là COMIC hoặc CREATOR");
+            throw new IllegalArgumentException("targetType phải là COMIC, CREATOR hoặc ANILIST");
         }
         return normalized;
+    }
+
+    private String normalizeCoverUrl(String coverUrl) {
+        if (coverUrl == null || coverUrl.isBlank()) return null;
+        try {
+            URI uri = URI.create(coverUrl.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
+                throw new IllegalArgumentException("Ảnh bìa manga phải dùng URL HTTPS");
+            }
+            return uri.toString();
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("URL ảnh bìa manga không hợp lệ", exception);
+        }
     }
 
     private void validatePage(int page, int size) {

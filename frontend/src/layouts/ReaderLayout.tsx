@@ -70,12 +70,6 @@ export function ReaderLayout() {
                   {item.label}
                 </NavLink>
               ))}
-              <Link
-                className={`reader-nav-link ${location.pathname === '/' && location.hash === '#popular' ? 'is-active' : ''}`}
-                to="/#popular"
-              >
-                Truyện nổi bật
-              </Link>
               <NavLink
                 className={({ isActive }) => `reader-nav-link ${isActive ? 'is-active' : ''}`}
                 to="/creator/plans"

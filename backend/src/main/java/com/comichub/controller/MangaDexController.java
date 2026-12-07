@@ -29,6 +29,18 @@ public class MangaDexController {
         return ResponseEntity.ok(mangaDexService.findManga(title, nativeTitle));
     }
 
+    @GetMapping("/search")
+    public ResponseEntity<List<MangaDexMangaResponse>> searchManga(
+            @RequestParam String title,
+            @RequestParam(required = false) String nativeTitle) {
+        return ResponseEntity.ok(mangaDexService.searchManga(title, nativeTitle));
+    }
+
+    @GetMapping("/manga/{mangaId}")
+    public ResponseEntity<MangaDexMangaResponse> getManga(@PathVariable String mangaId) {
+        return ResponseEntity.ok(mangaDexService.getManga(mangaId));
+    }
+
     @GetMapping("/manga/{mangaId}/chapters")
     public ResponseEntity<List<MangaDexChapterResponse>> chapters(
             @PathVariable String mangaId,

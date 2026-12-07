@@ -1,8 +1,10 @@
 export interface Bookmark {
   id: number
-  comicId: number
+  targetType: 'COMIC' | 'ANILIST'
+  comicId: number | null
+  anilistMediaId: number | null
   title: string
-  slug: string
+  slug: string | null
   coverUrl: string | null
   createdAt: string
 }

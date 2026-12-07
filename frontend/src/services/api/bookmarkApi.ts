@@ -12,6 +12,18 @@ export const bookmarkApi = {
     return data
   },
 
+  async addAniList(
+    mediaId: number,
+    title: string,
+    coverUrl: string | null,
+  ): Promise<Bookmark> {
+    const { data } = await apiClient.post<Bookmark>(`/api/anilist/${mediaId}/bookmark`, {
+      title,
+      coverUrl,
+    })
+    return data
+  },
+
   async remove(id: number): Promise<void> {
     await apiClient.delete(`/api/bookmarks/${id}`)
   },

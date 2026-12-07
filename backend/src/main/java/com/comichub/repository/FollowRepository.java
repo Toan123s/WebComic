@@ -29,6 +29,9 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
     boolean existsByUser_IdAndTargetTypeAndCreator_Id(
             Long userId, String targetType, Long creatorId);
 
+    boolean existsByUser_IdAndTargetTypeAndAniListMediaId(
+            Long userId, String targetType, Long aniListMediaId);
+
     void deleteByCreator_Id(Long creatorId);
 
     @Query("""

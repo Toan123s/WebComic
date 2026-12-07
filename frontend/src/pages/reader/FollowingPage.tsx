@@ -108,7 +108,7 @@ export function FollowingPage() {
         <section className="following-list">
           {result.content.map((item) => (
             <article className="following-card" key={item.id}>
-              {item.targetType === 'COMIC' ? (
+              {item.targetType === 'COMIC' || item.targetType === 'ANILIST' ? (
                 <CoverImage className="following-card__image" src={item.targetImageUrl} title={item.targetName} />
               ) : (
                 <span aria-hidden="true" className="following-card__avatar">
@@ -119,20 +119,33 @@ export function FollowingPage() {
                 <h2>
                   {item.targetType === 'COMIC'
                     ? <Link to={`/comics/${item.targetId}`}>{item.targetName}</Link>
+                    : item.targetType === 'ANILIST'
+                      ? <Link to={`/anilist/${item.targetId}`}>{item.targetName}</Link>
                     : item.targetName}
                 </h2>
-                <p>{item.targetType === 'COMIC' ? 'Truyện' : 'Tác giả'} · Theo dõi từ {formatDate(item.createdAt)}</p>
+                <p>
+                  {item.targetType === 'COMIC'
+                    ? 'Truyện ComicHub'
+                    : item.targetType === 'ANILIST'
+                      ? 'Manga AniList'
+                      : 'Tác giả'}
+                  {' · '}Theo dõi từ {formatDate(item.createdAt)}
+                </p>
               </div>
               <div className="following-card__actions">
-                <label>
-                  <input
-                    checked={item.notifyEnabled}
-                    disabled={busyId === item.id}
-                    onChange={(event) => void updateNotifications(item.id, event.target.checked)}
-                    type="checkbox"
-                  />
-                  Nhận thông báo
-                </label>
+                {item.targetType !== 'ANILIST' ? (
+                  <label>
+                    <input
+                      checked={item.notifyEnabled}
+                      disabled={busyId === item.id}
+                      onChange={(event) => void updateNotifications(item.id, event.target.checked)}
+                      type="checkbox"
+                    />
+                    Nhận thông báo
+                  </label>
+                ) : (
+                  <span className="social-muted">Theo dõi trên thư viện AniList</span>
+                )}
                 <button
                   className="button button-secondary"
                   disabled={busyId === item.id}

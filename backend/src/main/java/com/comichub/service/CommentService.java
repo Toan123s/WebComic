@@ -1,6 +1,7 @@
 package com.comichub.service;
 
 import com.comichub.dto.comment.CommentCreateRequest;
+import com.comichub.dto.comment.AniListCommentCreateRequest;
 import com.comichub.dto.comment.CommentResponse;
 import com.comichub.dto.comment.CommentUpdateRequest;
 import com.comichub.entity.Chapter;
@@ -80,6 +81,17 @@ public class CommentService {
                 .toList();
     }
 
+    public List<CommentResponse> getAniListComments(Long aniListMediaId) {
+        validateId(aniListMediaId, "ID manga AniList");
+        Long viewerId = currentUserId();
+        boolean moderatorView = hasRole("MODERATOR") || hasRole("ADMIN");
+        return commentRepository.findVisibleAniListForViewer(
+                        aniListMediaId, viewerId, moderatorView)
+                .stream()
+                .map(comment -> toResponse(comment, viewerId, moderatorView))
+                .toList();
+    }
+
     @Transactional
     public CommentResponse createComment(Long comicId, CommentCreateRequest request) {
         requireReaderRole();
@@ -93,6 +105,7 @@ public class CommentService {
         if (request.parentId() != null) {
             parent = findComment(request.parentId());
             if (!VISIBLE.equals(parent.getStatus())
+                    || parent.getComic() == null
                     || !Objects.equals(parent.getComic().getId(), comic.getId())
                     || !sameChapter(parent.getChapter(), chapter)) {
                 throw new IllegalArgumentException(
@@ -105,6 +118,36 @@ public class CommentService {
         comment.setUser(user);
         comment.setComic(comic);
         comment.setChapter(chapter);
+        comment.setParent(parent);
+        comment.setContent(request.content().trim());
+        comment.setCreatedAt(now);
+        comment.setUpdatedAt(now);
+        return toResponse(saveAndQueueModeration(comment), user.getId(), false);
+    }
+
+    @Transactional
+    public CommentResponse createAniListComment(
+            Long aniListMediaId,
+            AniListCommentCreateRequest request) {
+        requireReaderRole();
+        validateId(aniListMediaId, "ID manga AniList");
+        User user = getCurrentUser();
+        Comment parent = null;
+        if (request.parentId() != null) {
+            parent = findComment(request.parentId());
+            if (!VISIBLE.equals(parent.getStatus())
+                    || parent.getComic() != null
+                    || !Objects.equals(parent.getAniListMediaId(), aniListMediaId)) {
+                throw new IllegalArgumentException(
+                        "Chỉ có thể trả lời bình luận đang hiển thị của cùng manga AniList");
+            }
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        Comment comment = new Comment();
+        comment.setUser(user);
+        comment.setAniListMediaId(aniListMediaId);
+        comment.setAniListTitle(request.title().trim());
         comment.setParent(parent);
         comment.setContent(request.content().trim());
         comment.setCreatedAt(now);
@@ -327,7 +370,7 @@ public class CommentService {
                 && Objects.equals(comment.getUser().getId(), viewerId));
         return new CommentResponse(
                 comment.getId(),
-                comment.getComic().getId(),
+                comment.getComic() == null ? null : comment.getComic().getId(),
                 comment.getChapter() == null ? null : comment.getChapter().getId(),
                 comment.getParent() == null ? null : comment.getParent().getId(),
                 comment.getUser().getId(),
@@ -336,7 +379,9 @@ public class CommentService {
                 comment.getStatus(),
                 canSeeReason ? comment.getHiddenReason() : null,
                 comment.getCreatedAt(),
-                comment.getUpdatedAt());
+                comment.getUpdatedAt(),
+                comment.getAniListMediaId(),
+                comment.getAniListTitle());
     }
 
     private User requireReaderRoleAndGetUser() {

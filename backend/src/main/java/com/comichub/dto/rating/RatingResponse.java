@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
  */
 public record RatingResponse(
         Long comicId,
+        Long anilistMediaId,
         Integer score,
         String review,
         BigDecimal ratingAvg,

@@ -1,6 +1,7 @@
 package com.comichub.controller;
 
 import com.comichub.dto.comment.CommentCreateRequest;
+import com.comichub.dto.comment.AniListCommentCreateRequest;
 import com.comichub.dto.comment.CommentResponse;
 import com.comichub.dto.comment.CommentUpdateRequest;
 import com.comichub.service.CommentService;
@@ -35,6 +36,21 @@ public class CommentController {
             @PathVariable Long comicId,
             @RequestParam(required = false) Long chapterId) {
         return ResponseEntity.ok(commentService.getComments(comicId, chapterId));
+    }
+
+    @GetMapping("/anilist/{mediaId}/comments")
+    public ResponseEntity<List<CommentResponse>> getAniListComments(
+            @PathVariable Long mediaId) {
+        return ResponseEntity.ok(commentService.getAniListComments(mediaId));
+    }
+
+    @PostMapping("/anilist/{mediaId}/comments")
+    @PreAuthorize("hasAnyRole('USER', 'AUTHOR')")
+    public ResponseEntity<CommentResponse> createAniListComment(
+            @PathVariable Long mediaId,
+            @Valid @RequestBody AniListCommentCreateRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(commentService.createAniListComment(mediaId, request));
     }
 
     @PostMapping("/comics/{comicId}/comments")

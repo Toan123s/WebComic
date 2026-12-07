@@ -157,16 +157,18 @@ apiClient.interceptors.response.use(
       request?.url ?? '',
     )
 
-    if (
-      error.response?.status !== 401 ||
-      !request ||
-      request._retry ||
-      isAuthRequest
-    ) {
+    if (error.response?.status !== 401 || !request || isAuthRequest) {
       return Promise.reject(error)
     }
 
     const session = readSession()
+    if (request._retry) {
+      if (session && session.accessToken === request._accessToken) {
+        writeSession(null)
+      }
+      return Promise.reject(error)
+    }
+
     if (!session?.refreshToken) {
       writeSession(null)
       return Promise.reject(error)

@@ -1,17 +1,41 @@
 import { useEffect, useMemo, useState } from 'react'
 import axios from 'axios'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
 import { Loading } from '../../components/common/Loading'
 import { mangaDexApi } from '../../services/api/mangaDexApi'
 import { getApiErrorMessage } from '../../services/api/apiClient'
-import type { MangaDexPageData } from '../../types/mangadex'
+import type { MangaDexChapter, MangaDexPageData, MangaDexReaderContext } from '../../types/mangadex'
+
+function isMangaDexReaderContext(value: unknown): value is MangaDexReaderContext {
+  return typeof value === 'object'
+    && value !== null
+    && 'mediaId' in value
+    && typeof value.mediaId === 'number'
+    && Number.isSafeInteger(value.mediaId)
+    && 'mangaId' in value
+    && typeof value.mangaId === 'string'
+    && 'mangaTitle' in value
+    && typeof value.mangaTitle === 'string'
+    && 'language' in value
+    && typeof value.language === 'string'
+}
 
 export function MangaDexReaderPage() {
   const { chapterId = '' } = useParams()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const readerContext = isMangaDexReaderContext(location.state) ? location.state : null
+  const readerMangaId = readerContext?.mangaId ?? ''
+  const readerLanguage = readerContext?.language ?? ''
   const [loadResult, setLoadResult] = useState<{
     chapterId: string
     data: MangaDexPageData | null
+    error: string
+  } | null>(null)
+  const [chapterListResult, setChapterListResult] = useState<{
+    mangaId: string
+    chapters: MangaDexChapter[]
     error: string
   } | null>(null)
   const [dataSaver, setDataSaver] = useState(false)
@@ -31,15 +55,47 @@ export function MangaDexReaderPage() {
           chapterId,
           data: null,
           error: unavailable
-            ? 'Chương này được lưu trữ ở nguồn ngoài hoặc MangaDex tạm chưa cung cấp trang ảnh. Hãy mở trang chương trên MangaDex.'
+          ? 'MangaDex hiện không cung cấp trang ảnh công khai cho chương này nên ComicHub không thể hiển thị nội dung.'
             : getApiErrorMessage(error),
         })
       })
     return () => { active = false }
   }, [chapterId])
 
+  useEffect(() => {
+    let active = true
+    if (!readerMangaId) return () => { active = false }
+    mangaDexApi.listChapters(readerMangaId, readerLanguage)
+      .then((chapters) => {
+        if (active) {
+          setChapterListResult({
+            mangaId: readerMangaId,
+            chapters: chapters.filter((chapter) => chapter.pages > 0),
+            error: '',
+          })
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          setChapterListResult({
+            mangaId: readerMangaId,
+            chapters: [],
+            error: getApiErrorMessage(requestError),
+          })
+        }
+      })
+    return () => { active = false }
+  }, [readerLanguage, readerMangaId])
+
   const data = loadResult?.chapterId === chapterId ? loadResult.data : null
   const error = loadResult?.chapterId === chapterId ? loadResult.error : ''
+  const chapterListLoading = Boolean(readerContext && chapterListResult?.mangaId !== readerContext.mangaId)
+  const readerChapters = readerContext && chapterListResult?.mangaId === readerContext.mangaId
+    ? chapterListResult.chapters
+    : []
+  const chapterIndex = readerChapters.findIndex((chapter) => chapter.id === chapterId)
+  const previousChapter = chapterIndex > 0 ? readerChapters[chapterIndex - 1] : null
+  const nextChapter = chapterIndex >= 0 ? readerChapters[chapterIndex + 1] ?? null : null
   const visiblePages = useMemo(
     () => dataSaver ? data?.pages.map((page) => page.replace('/data/', '/data-saver/')) ?? [] : data?.pages ?? [],
     [data, dataSaver],
@@ -61,7 +117,12 @@ export function MangaDexReaderPage() {
   if (error || !data) {
     return (
       <main className="reader-content">
-        <Link className="back-link" to="/anilist"><span aria-hidden="true">←</span> Trở về AniList</Link>
+        <Link
+          className="back-link"
+          to={readerContext ? `/anilist/${readerContext.mediaId}` : '/anilist'}
+        >
+          <span aria-hidden="true">←</span> {readerContext ? 'Thông tin manga' : 'Trở về AniList'}
+        </Link>
         <ErrorMessage message={error || 'Không tải được chương MangaDex.'} />
       </main>
     )
@@ -70,10 +131,18 @@ export function MangaDexReaderPage() {
   return (
     <main className="mangadex-reader">
       <header className="mangadex-reader-toolbar">
-        <Link className="back-link" to="/anilist"><span aria-hidden="true">←</span> Thư viện</Link>
+        <Link
+          className="back-link"
+          to={readerContext ? `/anilist/${readerContext.mediaId}` : '/anilist'}
+        >
+          <span aria-hidden="true">←</span> {readerContext ? 'Thông tin manga' : 'Thư viện'}
+        </Link>
         <div>
-          <strong>{data.chapter ? `Chương ${data.chapter}` : 'Chương MangaDex'}</strong>
-          {data.title && <span>{data.title}</span>}
+          <strong>{readerContext?.mangaTitle || 'MangaDex'}</strong>
+          <span>
+            {data.chapter ? `Chương ${data.chapter}` : 'Chương MangaDex'}
+            {data.title ? ` · ${data.title}` : ''}
+          </span>
         </div>
         <div className="mangadex-reader-actions">
           <button type="button" className="button button-secondary" onClick={() => setDataSaver((value) => !value)}>
@@ -84,6 +153,46 @@ export function MangaDexReaderPage() {
           </button>
         </div>
       </header>
+      {readerContext && (
+        <nav aria-label="Điều hướng chương MangaDex" className="mangadex-reader-chapter-controls">
+          <button
+            className="button button-secondary"
+            disabled={!previousChapter || chapterListLoading}
+            onClick={() => previousChapter && navigate(`/mangadex/read/${previousChapter.id}`, { state: readerContext })}
+            type="button"
+          >
+            ← Chương trước
+          </button>
+          {chapterListLoading ? (
+            <span role="status">Đang tải danh sách chương...</span>
+          ) : chapterListResult?.error ? (
+            <span role="status">Không tải được danh sách chương: {chapterListResult.error}</span>
+          ) : chapterIndex >= 0 ? (
+            <label>
+              <span className="sr-only">Chọn chương</span>
+              <select
+                onChange={(event) => navigate(`/mangadex/read/${event.target.value}`, { state: readerContext })}
+                value={chapterId}
+              >
+                {readerChapters.map((chapter) => (
+                  <option key={chapter.id} value={chapter.id}>
+                    {chapter.chapter ? `Chương ${chapter.chapter}` : 'Chương ngoài số'}
+                    {chapter.title ? ` · ${chapter.title}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          <button
+            className="button button-secondary"
+            disabled={!nextChapter || chapterListLoading}
+            onClick={() => nextChapter && navigate(`/mangadex/read/${nextChapter.id}`, { state: readerContext })}
+            type="button"
+          >
+            Chương tiếp →
+          </button>
+        </nav>
+      )}
       <div className="mangadex-pages">
         {visiblePages.map((page, index) => (
           <img

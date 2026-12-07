@@ -107,7 +107,9 @@ export interface AdminUserRoles {
 
 export interface AdminComment {
   id: number
-  comicId: number
+  comicId: number | null
+  anilistMediaId: number | null
+  anilistTitle: string | null
   chapterId: number | null
   parentId: number | null
   userId: number

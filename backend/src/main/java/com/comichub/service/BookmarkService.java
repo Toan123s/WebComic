@@ -12,6 +12,7 @@ package com.comichub.service;
 
 import com.comichub.dto.bookmark.BookmarkRequest;
 import com.comichub.dto.bookmark.BookmarkResponse;
+import com.comichub.dto.bookmark.AniListBookmarkRequest;
 import com.comichub.entity.Bookmark;
 import com.comichub.entity.Comic;
 import com.comichub.entity.User;
@@ -26,6 +27,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Objects;
 
@@ -72,6 +74,27 @@ public class BookmarkService {
         Bookmark bookmark = new Bookmark();
         bookmark.setUser(user);
         bookmark.setComic(comic);
+        return toResponse(bookmarkRepository.save(bookmark));
+    }
+
+    @Transactional
+    public BookmarkResponse addAniListBookmark(Long aniListMediaId, AniListBookmarkRequest request) {
+        requireReaderRole();
+        User user = getCurrentUser();
+        validateAniListId(aniListMediaId);
+        String title = normalizeTitle(request.title());
+        String coverUrl = normalizeCoverUrl(request.coverUrl());
+
+        Bookmark bookmark = bookmarkRepository
+                .findByUser_IdAndAniListMediaId(user.getId(), aniListMediaId)
+                .orElseGet(() -> {
+                    Bookmark created = new Bookmark();
+                    created.setUser(user);
+                    created.setAniListMediaId(aniListMediaId);
+                    return created;
+                });
+        bookmark.setAniListTitle(title);
+        bookmark.setAniListCoverUrl(coverUrl);
         return toResponse(bookmarkRepository.save(bookmark));
     }
 
@@ -128,12 +151,51 @@ public class BookmarkService {
 
     private BookmarkResponse toResponse(Bookmark bookmark) {
         Comic comic = bookmark.getComic();
+        if (comic == null) {
+            return new BookmarkResponse(
+                    bookmark.getId(),
+                    "ANILIST",
+                    null,
+                    bookmark.getAniListMediaId(),
+                    bookmark.getAniListTitle(),
+                    null,
+                    bookmark.getAniListCoverUrl(),
+                    bookmark.getCreatedAt());
+        }
         return new BookmarkResponse(
                 bookmark.getId(),
+                "COMIC",
                 comic.getId(),
+                null,
                 comic.getTitle(),
                 comic.getSlug(),
                 comic.getCoverUrl(),
                 bookmark.getCreatedAt());
+    }
+
+    private void validateAniListId(Long aniListMediaId) {
+        if (aniListMediaId == null || aniListMediaId <= 0) {
+            throw new IllegalArgumentException("ID manga AniList phải là số nguyên dương");
+        }
+    }
+
+    private String normalizeTitle(String title) {
+        if (title == null || title.isBlank() || title.trim().length() > 300) {
+            throw new IllegalArgumentException("Tên manga không hợp lệ");
+        }
+        return title.trim();
+    }
+
+    private String normalizeCoverUrl(String coverUrl) {
+        if (coverUrl == null || coverUrl.isBlank()) return null;
+        try {
+            URI uri = URI.create(coverUrl.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
+                throw new IllegalArgumentException("Ảnh bìa manga phải dùng URL HTTPS");
+            }
+            return uri.toString();
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("URL ảnh bìa manga không hợp lệ", exception);
+        }
     }
 }

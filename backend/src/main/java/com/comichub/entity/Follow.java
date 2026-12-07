@@ -41,6 +41,15 @@ public class Follow {
     @JoinColumn(name = "creator_id")
     private User creator;
 
+    @Column(name = "anilist_media_id")
+    private Long aniListMediaId;
+
+    @Column(name = "anilist_title", length = 300, columnDefinition = "NVARCHAR(300)")
+    private String aniListTitle;
+
+    @Column(name = "anilist_cover_url", length = 1000, columnDefinition = "NVARCHAR(1000)")
+    private String aniListCoverUrl;
+
     @Column(name = "notify_enabled", nullable = false)
     private Boolean notifyEnabled = true;
 

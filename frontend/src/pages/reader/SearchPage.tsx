@@ -3,28 +3,40 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { EmptyState } from '../../components/common/EmptyState'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
 import { Loading } from '../../components/common/Loading'
+import { AniListCard } from '../../components/reader/AniListCard'
 import { ComicCard } from '../../components/reader/ComicCard'
+import { aniListApi } from '../../services/api/aniListApi'
 import { categoryApi } from '../../services/api/categoryApi'
 import { comicApi } from '../../services/api/comicApi'
 import { getApiErrorMessage } from '../../services/api/apiClient'
+import type { AniListMedia } from '../../types/anilist'
 import type { Category, ComicPage, ComicSummary, PublicationStatus } from '../../types/comic'
+import {
+  findAniListGenreForLocalCategory,
+  findLocalCategoryIdForAniListGenre,
+  WAKA_GENRE_OPTIONS,
+} from '../../utils/wakaCatalog'
 
 const pageSize = 12
 
 function SearchFilters({
   keyword,
   categoryId,
+  aniListGenre,
   publicationStatus,
   categories,
+  onGenreChange,
   onSearch,
   onFilter,
 }: {
   keyword: string
   categoryId: string
+  aniListGenre: string
   publicationStatus: string
   categories: Category[]
+  onGenreChange: (value: string) => void
   onSearch: (keyword: string) => void
-  onFilter: (key: 'categoryId' | 'publicationStatus', value: string) => void
+  onFilter: (key: 'publicationStatus', value: string) => void
 }) {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -47,13 +59,22 @@ function SearchFilters({
       <label>
         <span>Thể loại</span>
         <select
-          onChange={(event) => onFilter('categoryId', event.target.value)}
-          value={categoryId}
+          onChange={(event) => onGenreChange(event.target.value)}
+          value={aniListGenre ? `anilist:${aniListGenre}` : categoryId ? `local:${categoryId}` : ''}
         >
           <option value="">Tất cả thể loại</option>
-          {categories.map((category) => (
-            <option key={category.id} value={category.id}>{category.name}</option>
-          ))}
+          <optgroup label="ComicHub">
+            {categories.map((category) => (
+              <option key={category.id} value={`local:${category.id}`}>{category.name}</option>
+            ))}
+          </optgroup>
+          <optgroup label="AniList">
+            {WAKA_GENRE_OPTIONS.map((genre) => (
+              <option key={genre.aniListGenre} value={`anilist:${genre.aniListGenre}`}>
+                {genre.label}
+              </option>
+            ))}
+          </optgroup>
         </select>
       </label>
       <label>
@@ -80,11 +101,20 @@ export function SearchPage() {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const keyword = searchParams.get('keyword') ?? ''
   const categoryId = searchParams.get('categoryId') ?? ''
+  const aniListGenre = searchParams.get('aniListGenre') ?? ''
   const publicationStatus = searchParams.get('publicationStatus') ?? ''
   const parsedPage = Number(searchParams.get('page') ?? 0)
   const page = Number.isSafeInteger(parsedPage) && parsedPage >= 0 ? parsedPage : 0
   const [categories, setCategories] = useState<Category[]>([])
   const [results, setResults] = useState<ComicPage<ComicSummary> | null>(null)
+  const [aniListResults, setAniListResults] = useState<AniListMedia[]>([])
+  const [aniListTotal, setAniListTotal] = useState(0)
+  const [aniListPage, setAniListPage] = useState(1)
+  const [aniListHasNextPage, setAniListHasNextPage] = useState(false)
+  const [aniListLoadMoreError, setAniListLoadMoreError] = useState('')
+  const [aniListError, setAniListError] = useState('')
+  const [aniListLoadedKey, setAniListLoadedKey] = useState('')
+  const [aniListLoadingMore, setAniListLoadingMore] = useState(false)
   const [error, setError] = useState('')
   const [loadMoreError, setLoadMoreError] = useState('')
   const [hasMore, setHasMore] = useState(false)
@@ -94,14 +124,52 @@ export function SearchPage() {
   const [retry, setRetry] = useState(0)
   const sentinel = useRef<HTMLDivElement>(null)
   const loadingMoreRef = useRef<string | null>(null)
-  const requestKey = JSON.stringify({ keyword, categoryId, publicationStatus, page, retry })
+  const aniListLoadingMoreRef = useRef<string | null>(null)
+  const parsedCategoryId = Number(categoryId)
+  const validCategoryId = Number.isSafeInteger(parsedCategoryId) && parsedCategoryId > 0
+    ? parsedCategoryId
+    : undefined
+  const mappedLocalCategoryId = aniListGenre
+    ? findLocalCategoryIdForAniListGenre(aniListGenre, categories)
+    : null
+  const selectedCategory = categories.find((category) => category.id === validCategoryId)
+  const selectedAniListGenre = aniListGenre || findAniListGenreForLocalCategory(selectedCategory) || ''
+  const effectiveCategoryId = aniListGenre ? mappedLocalCategoryId ?? undefined : validCategoryId
+  const showLocalResults = !aniListGenre || mappedLocalCategoryId !== null
+  const showAniListResults = !validCategoryId || Boolean(selectedAniListGenre)
+  const aniListRequestKey = JSON.stringify({
+    keyword,
+    genre: selectedAniListGenre,
+    enabled: showAniListResults,
+    retry,
+  })
+  const requestKey = JSON.stringify({
+    keyword,
+    categoryId: effectiveCategoryId,
+    publicationStatus,
+    page,
+    retry,
+    enabled: showLocalResults,
+  })
   const [loadedKey, setLoadedKey] = useState('')
-  const loading = loadedKey !== requestKey
+  const loading = showLocalResults && loadedKey !== requestKey
   const requestKeyRef = useRef(requestKey)
+  const aniListRequestKeyRef = useRef(aniListRequestKey)
+  const aniListLoading = showAniListResults && aniListLoadedKey !== aniListRequestKey
+  const visibleAniListResults = aniListLoadedKey === aniListRequestKey ? aniListResults : []
+  const visibleAniListTotal = aniListLoadedKey === aniListRequestKey ? aniListTotal : 0
 
   useEffect(() => {
     requestKeyRef.current = requestKey
   }, [requestKey])
+
+  useEffect(() => {
+    if (aniListRequestKeyRef.current !== aniListRequestKey) {
+      aniListLoadingMoreRef.current = null
+      setAniListLoadingMore(false)
+    }
+    aniListRequestKeyRef.current = aniListRequestKey
+  }, [aniListRequestKey])
 
   useEffect(() => {
     let active = true
@@ -119,10 +187,9 @@ export function SearchPage() {
 
   useEffect(() => {
     let active = true
-    const categoryNumber = Number(categoryId)
-    const parsedCategory = Number.isSafeInteger(categoryNumber) && categoryNumber > 0
-      ? categoryNumber
-      : undefined
+    if (!showLocalResults) {
+      return () => { active = false }
+    }
     const selectedStatus: PublicationStatus | undefined =
       publicationStatus === 'ONGOING'
         || publicationStatus === 'COMPLETED'
@@ -131,7 +198,7 @@ export function SearchPage() {
         : undefined
     comicApi.search({
       keyword: keyword || undefined,
-      categoryId: parsedCategory,
+      categoryId: effectiveCategoryId,
       publicationStatus: selectedStatus,
       page,
       size: pageSize,
@@ -155,7 +222,38 @@ export function SearchPage() {
     return () => {
       active = false
     }
-  }, [keyword, categoryId, publicationStatus, page, retry, requestKey])
+  }, [keyword, effectiveCategoryId, publicationStatus, page, retry, requestKey, showLocalResults])
+
+  useEffect(() => {
+    let active = true
+    if (!showAniListResults) {
+      return () => { active = false }
+    }
+
+    aniListApi.query({
+      search: keyword || undefined,
+      genre: selectedAniListGenre || undefined,
+      sort: 'UPDATED_AT_DESC',
+      page: 1,
+      perPage: pageSize,
+    })
+      .then((response) => {
+        if (!active) return
+        setAniListResults(response.items)
+        setAniListTotal(response.total)
+        setAniListPage(response.currentPage)
+        setAniListHasNextPage(response.hasNextPage)
+        setAniListError('')
+        setAniListLoadMoreError('')
+        setAniListLoadedKey(aniListRequestKey)
+      })
+      .catch((requestError: unknown) => {
+        if (!active) return
+        setAniListError(getApiErrorMessage(requestError))
+        setAniListLoadedKey(aniListRequestKey)
+      })
+    return () => { active = false }
+  }, [keyword, selectedAniListGenre, showAniListResults, aniListRequestKey])
 
   const updateParams = (next: Record<string, string>) => {
     const updated = new URLSearchParams(searchParams)
@@ -167,15 +265,21 @@ export function SearchPage() {
     setSearchParams(updated)
   }
 
+  const updateGenreSelection = (value: string) => {
+    if (value.startsWith('local:')) {
+      updateParams({ categoryId: value.slice('local:'.length), aniListGenre: '' })
+    } else if (value.startsWith('anilist:')) {
+      updateParams({ categoryId: '', aniListGenre: value.slice('anilist:'.length) })
+    } else {
+      updateParams({ categoryId: '', aniListGenre: '' })
+    }
+  }
+
   const loadNextPage = useCallback(async () => {
-    if (!hasMore || loadingMoreRef.current === requestKey) return
+    if (!showLocalResults || !hasMore || loadingMoreRef.current === requestKey) return
     loadingMoreRef.current = requestKey
     setLoadingMore(true)
     setLoadMoreError('')
-    const categoryNumber = Number(categoryId)
-    const parsedCategory = Number.isSafeInteger(categoryNumber) && categoryNumber > 0
-      ? categoryNumber
-      : undefined
     const selectedStatus: PublicationStatus | undefined =
       publicationStatus === 'ONGOING'
         || publicationStatus === 'COMPLETED'
@@ -185,7 +289,7 @@ export function SearchPage() {
     try {
       const response = await comicApi.search({
         keyword: keyword || undefined,
-        categoryId: parsedCategory,
+        categoryId: effectiveCategoryId,
         publicationStatus: selectedStatus,
         page: nextPage,
         size: pageSize,
@@ -212,18 +316,53 @@ export function SearchPage() {
       }
     }
   }, [
-    categoryId,
+    effectiveCategoryId,
     hasMore,
     keyword,
     nextPage,
     publicationStatus,
     requestKey,
+    showLocalResults,
     setHasMore,
     setLoadMoreError,
     setLoadingMore,
     setNextPage,
     setResults,
   ])
+
+  const loadMoreAniList = async () => {
+    if (!aniListHasNextPage || aniListLoadingMoreRef.current === aniListRequestKey) return
+    const requestKeyAtStart = aniListRequestKey
+    aniListLoadingMoreRef.current = requestKeyAtStart
+    setAniListLoadingMore(true)
+    setAniListLoadMoreError('')
+    try {
+      const response = await aniListApi.query({
+        search: keyword || undefined,
+        genre: selectedAniListGenre || undefined,
+        sort: 'UPDATED_AT_DESC',
+        page: aniListPage + 1,
+        perPage: pageSize,
+      })
+      if (aniListRequestKeyRef.current !== requestKeyAtStart) return
+      setAniListResults((current) => {
+        const existingIds = new Set(current.map((item) => item.id))
+        return [...current, ...response.items.filter((item) => !existingIds.has(item.id))]
+      })
+      setAniListTotal(response.total)
+      setAniListPage(response.currentPage)
+      setAniListHasNextPage(response.hasNextPage)
+    } catch (requestError) {
+      if (aniListRequestKeyRef.current === requestKeyAtStart) {
+        setAniListLoadMoreError(getApiErrorMessage(requestError))
+      }
+    } finally {
+      if (aniListLoadingMoreRef.current === requestKeyAtStart) {
+        aniListLoadingMoreRef.current = null
+        setAniListLoadingMore(false)
+      }
+    }
+  }
 
   useEffect(() => {
     const element = sentinel.current
@@ -242,11 +381,11 @@ export function SearchPage() {
           <span className="eyebrow">{isUpdatesPage ? '● CẬP NHẬT TRUYỆN' : 'KHO TRUYỆN COMICHUB'}</span>
           <h1>{isUpdatesPage ? 'Truyện mới cập nhật' : <>Tìm câu chuyện<br /><span>tiếp theo của bạn.</span></>}</h1>
           <p>{isUpdatesPage
-            ? 'Theo dõi danh sách truyện công khai mới nhất trên ComicHub.'
-            : 'Khám phá truyện theo tên, tác giả, thể loại hoặc trạng thái xuất bản.'}</p>
+            ? 'Theo dõi truyện công khai trên ComicHub và manga cập nhật từ AniList.'
+            : 'Khám phá truyện ComicHub và manga AniList theo tên, tác giả hoặc thể loại.'}</p>
         </div>
         {isUpdatesPage && (
-          <div className="updates-summary"><strong>{results?.totalElements ?? '—'}</strong><span>truyện trong danh sách</span></div>
+          <div className="updates-summary"><strong>{results?.totalElements ?? '—'}</strong><span>truyện ComicHub</span></div>
         )}
         {!isUpdatesPage && <div className="intro-decoration" aria-hidden="true"><span>✦</span><i /><b /></div>}
       </div>
@@ -273,9 +412,11 @@ export function SearchPage() {
       )}
 
       <SearchFilters
+        aniListGenre={aniListGenre}
         categoryId={categoryId}
         categories={categories}
         keyword={keyword}
+        onGenreChange={updateGenreSelection}
         onFilter={(key, value) => updateParams({ [key]: value })}
         onSearch={(value) => updateParams({ keyword: value })}
         publicationStatus={publicationStatus}
@@ -283,45 +424,121 @@ export function SearchPage() {
 
       {categoryError && <p className="inline-notice" role="status">Không tải được danh sách thể loại: {categoryError}</p>}
 
-      <section className="reader-section search-results-section">
-        <div className="section-heading">
-          <div>
-            <span className="eyebrow">{keyword ? `KẾT QUẢ CHO “${keyword}”` : isUpdatesPage ? 'DANH SÁCH TRUYỆN CÔNG KHAI' : 'DANH SÁCH TRUYỆN'}</span>
-            <h2>{loading ? 'Đang tìm kiếm...' : `${results?.totalElements ?? 0} truyện phù hợp`}</h2>
-          </div>
-          <Link className="section-link" to={isUpdatesPage ? '/' : '/updates'}>{isUpdatesPage ? 'Trang chủ' : 'Truyện mới cập nhật'} <span aria-hidden="true">→</span></Link>
-        </div>
-        {loading ? (
-          <Loading label="Đang tìm truyện..." />
-        ) : error ? (
-          <ErrorMessage message={error} onRetry={() => setRetry((value) => value + 1)} />
-        ) : !results?.content.length ? (
-          <EmptyState
-            actionLabel="Xóa bộ lọc"
-            actionTo="/search"
-            description="Hãy thử từ khóa khác hoặc bỏ bớt bộ lọc."
-            title="Chưa tìm thấy truyện phù hợp"
-          />
-        ) : (
-          <>
-            <div className={`comic-grid ${isUpdatesPage ? 'updates-grid' : ''} ${viewMode === 'list' ? 'is-list' : ''}`}>
-              {results.content.map((comic) => <ComicCard comic={comic} key={comic.id} />)}
+      {showLocalResults && (
+        <section className="reader-section search-results-section">
+          <div className="section-heading">
+            <div>
+              <span className="eyebrow">
+                {keyword ? `COMICHUB · KẾT QUẢ CHO “${keyword}”` : 'DANH SÁCH TRUYỆN COMICHUB'}
+              </span>
+              <h2>{loading ? 'Đang tìm kiếm...' : `${results?.totalElements ?? 0} truyện ComicHub`}</h2>
             </div>
-            <div aria-hidden="true" ref={sentinel} />
-            {loadMoreError ? (
-              <p className="inline-notice" role="status">
-                {loadMoreError}{' '}
-                <button className="text-button" onClick={() => { setHasMore(true); setLoadMoreError('') }} type="button">Thử lại</button>
-              </p>
-            ) : loadingMore ? <Loading label="Đang tải thêm truyện..." /> : null}
-            {hasMore && !loadingMore && (
-              <button className="button button-secondary" onClick={() => void loadNextPage()} type="button">
-                Tải thêm truyện
-              </button>
-            )}
-          </>
-        )}
-      </section>
+            <Link className="section-link" to={isUpdatesPage ? '/' : '/updates'}>
+              {isUpdatesPage ? 'Trang chủ' : 'Truyện mới cập nhật'} <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+          {loading ? (
+            <Loading label="Đang tìm truyện trên ComicHub..." />
+          ) : error ? (
+            <ErrorMessage message={error} onRetry={() => setRetry((value) => value + 1)} />
+          ) : !results?.content.length ? (
+            <EmptyState
+              actionLabel="Xóa bộ lọc"
+              actionTo="/search"
+              description="Hãy thử từ khóa khác hoặc bỏ bớt bộ lọc."
+              title="Chưa tìm thấy truyện ComicHub phù hợp"
+            />
+          ) : (
+            <>
+              <div className={`comic-grid ${isUpdatesPage ? 'updates-grid' : ''} ${viewMode === 'list' ? 'is-list' : ''}`}>
+                {results.content.map((comic) => <ComicCard comic={comic} key={comic.id} />)}
+              </div>
+              <div aria-hidden="true" ref={sentinel} />
+              {loadMoreError ? (
+                <p className="inline-notice" role="status">
+                  {loadMoreError}{' '}
+                  <button className="text-button" onClick={() => { setHasMore(true); setLoadMoreError('') }} type="button">Thử lại</button>
+                </p>
+              ) : loadingMore ? <Loading label="Đang tải thêm truyện..." /> : null}
+              {hasMore && !loadingMore && (
+                <button className="button button-secondary" onClick={() => void loadNextPage()} type="button">
+                  Tải thêm truyện ComicHub
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {showAniListResults && (
+        <section className="reader-section search-results-section anilist-search-results">
+          <div className="section-heading">
+            <div>
+              <span className="eyebrow">
+                {keyword ? `ANILIST · KẾT QUẢ CHO “${keyword}”` : 'MANGA CẬP NHẬT TỪ ANILIST'}
+              </span>
+              <h2>
+                {aniListLoading
+                  ? 'Đang tìm trên AniList...'
+                  : `${visibleAniListTotal} manga AniList`}
+              </h2>
+            </div>
+            <Link className="section-link" to="/anilist?sort=UPDATED_AT_DESC">
+              Mở kho AniList <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+          {publicationStatus && (
+            <p className="field-hint">
+              Bộ lọc trạng thái chỉ áp dụng cho truyện ComicHub; AniList được sắp theo cập nhật mới nhất.
+            </p>
+          )}
+          {aniListLoading ? (
+            <Loading label="Đang tải manga từ AniList..." />
+          ) : aniListError ? (
+            <ErrorMessage message={aniListError} onRetry={() => setRetry((value) => value + 1)} />
+          ) : !visibleAniListResults.length ? (
+            <EmptyState
+              actionLabel="Mở kho AniList"
+              actionTo="/anilist"
+              description="Thử từ khóa hoặc thể loại AniList khác."
+              title="Chưa tìm thấy manga phù hợp"
+            />
+          ) : (
+            <>
+              <div className="comic-grid anilist-grid">
+                {visibleAniListResults.map((media) => (
+                  <AniListCard key={media.id} media={media} />
+                ))}
+              </div>
+              {aniListLoadMoreError && (
+                <p className="inline-notice" role="status">
+                  {aniListLoadMoreError}{' '}
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      setAniListLoadMoreError('')
+                      void loadMoreAniList()
+                    }}
+                    type="button"
+                  >
+                    Thử lại
+                  </button>
+                </p>
+              )}
+              {aniListHasNextPage && (
+                <button
+                  className="button button-secondary"
+                  disabled={aniListLoadingMore}
+                  onClick={() => void loadMoreAniList()}
+                  type="button"
+                >
+                  {aniListLoadingMore ? 'Đang tải...' : 'Tải thêm từ AniList'}
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      )}
     </main>
   )
 }

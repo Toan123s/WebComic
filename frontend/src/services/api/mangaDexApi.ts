@@ -9,6 +9,20 @@ export const mangaDexApi = {
     return data
   },
 
+  async searchManga(title: string, nativeTitle?: string): Promise<MangaDexManga[]> {
+    const { data } = await apiClient.get<MangaDexManga[]>('/api/mangadex/search', {
+      params: { title, nativeTitle },
+    })
+    return data
+  },
+
+  async getManga(mangaId: string): Promise<MangaDexManga> {
+    const { data } = await apiClient.get<MangaDexManga>(
+      `/api/mangadex/manga/${encodeURIComponent(mangaId)}`,
+    )
+    return data
+  },
+
   async listChapters(mangaId: string, language = 'en'): Promise<MangaDexChapter[]> {
     const { data } = await apiClient.get<MangaDexChapter[]>(
       `/api/mangadex/manga/${encodeURIComponent(mangaId)}/chapters`,

@@ -421,7 +421,9 @@ GO
 CREATE TABLE comments (
     id             BIGINT         IDENTITY(1,1) NOT NULL,
     user_id        BIGINT         NOT NULL,
-    comic_id       BIGINT         NOT NULL,
+    comic_id       BIGINT         NULL,
+    anilist_media_id BIGINT        NULL,
+    anilist_title  NVARCHAR(300)  NULL,
     chapter_id     BIGINT         NULL,
     parent_id      BIGINT         NULL,
     content        NVARCHAR(1000) NOT NULL,
@@ -436,36 +438,61 @@ CREATE TABLE comments (
     CONSTRAINT FK_comments_chapter   FOREIGN KEY (chapter_id) REFERENCES chapters(id),
     CONSTRAINT FK_comments_parent    FOREIGN KEY (parent_id)  REFERENCES comments(id),
     CONSTRAINT FK_comments_hidden_by FOREIGN KEY (hidden_by)  REFERENCES users(id),
-    CONSTRAINT CK_comments_status    CHECK (status IN ('PENDING', 'VISIBLE', 'REJECTED', 'HIDDEN', 'DELETED'))
+    CONSTRAINT CK_comments_status    CHECK (status IN ('PENDING', 'VISIBLE', 'REJECTED', 'HIDDEN', 'DELETED')),
+    CONSTRAINT CK_comments_target    CHECK (
+        (comic_id IS NOT NULL AND anilist_media_id IS NULL)
+        OR (comic_id IS NULL AND anilist_media_id IS NOT NULL AND chapter_id IS NULL)
+    )
 );
 GO
 
 CREATE TABLE ratings (
     id          BIGINT        IDENTITY(1,1) NOT NULL,
     user_id     BIGINT        NOT NULL,
-    comic_id    BIGINT        NOT NULL,
+    comic_id    BIGINT        NULL,
+    anilist_media_id BIGINT   NULL,
+    anilist_title NVARCHAR(300) NULL,
     score       TINYINT       NOT NULL,
     review      NVARCHAR(300) NULL,
     created_at  DATETIME2     NOT NULL CONSTRAINT DF_ratings_created_at DEFAULT SYSDATETIME(),
     updated_at  DATETIME2     NOT NULL CONSTRAINT DF_ratings_updated_at DEFAULT SYSDATETIME(),
     CONSTRAINT PK_ratings            PRIMARY KEY (id),
-    CONSTRAINT UQ_ratings_user_comic UNIQUE (user_id, comic_id),
     CONSTRAINT FK_ratings_user       FOREIGN KEY (user_id)  REFERENCES users(id)  ON DELETE CASCADE,
     CONSTRAINT FK_ratings_comic      FOREIGN KEY (comic_id) REFERENCES comics(id) ON DELETE CASCADE,
-    CONSTRAINT CK_ratings_score      CHECK (score BETWEEN 1 AND 5)
+    CONSTRAINT CK_ratings_score      CHECK (score BETWEEN 1 AND 5),
+    CONSTRAINT CK_ratings_target     CHECK (
+        (comic_id IS NOT NULL AND anilist_media_id IS NULL)
+        OR (comic_id IS NULL AND anilist_media_id IS NOT NULL)
+    )
 );
+GO
+CREATE UNIQUE INDEX UX_ratings_user_comic
+    ON ratings (user_id, comic_id) WHERE comic_id IS NOT NULL;
+CREATE UNIQUE INDEX UX_ratings_user_anilist
+    ON ratings (user_id, anilist_media_id) WHERE anilist_media_id IS NOT NULL;
 GO
 
 CREATE TABLE bookmarks (
     id          BIGINT    IDENTITY(1,1) NOT NULL,
     user_id     BIGINT    NOT NULL,
-    comic_id    BIGINT    NOT NULL,
+    comic_id    BIGINT    NULL,
+    anilist_media_id BIGINT   NULL,
+    anilist_title NVARCHAR(300) NULL,
+    anilist_cover_url NVARCHAR(1000) NULL,
     created_at  DATETIME2 NOT NULL CONSTRAINT DF_bookmarks_created_at DEFAULT SYSDATETIME(),
     CONSTRAINT PK_bookmarks            PRIMARY KEY (id),
-    CONSTRAINT UQ_bookmarks_user_comic UNIQUE (user_id, comic_id),
     CONSTRAINT FK_bookmarks_user       FOREIGN KEY (user_id)  REFERENCES users(id)  ON DELETE CASCADE,
-    CONSTRAINT FK_bookmarks_comic      FOREIGN KEY (comic_id) REFERENCES comics(id) ON DELETE CASCADE
+    CONSTRAINT FK_bookmarks_comic      FOREIGN KEY (comic_id) REFERENCES comics(id) ON DELETE CASCADE,
+    CONSTRAINT CK_bookmarks_target     CHECK (
+        (comic_id IS NOT NULL AND anilist_media_id IS NULL)
+        OR (comic_id IS NULL AND anilist_media_id IS NOT NULL)
+    )
 );
+GO
+CREATE UNIQUE INDEX UX_bookmarks_user_comic
+    ON bookmarks (user_id, comic_id) WHERE comic_id IS NOT NULL;
+CREATE UNIQUE INDEX UX_bookmarks_user_anilist
+    ON bookmarks (user_id, anilist_media_id) WHERE anilist_media_id IS NOT NULL;
 GO
 
 CREATE TABLE follows (
@@ -474,6 +501,9 @@ CREATE TABLE follows (
     target_type     VARCHAR(20) NOT NULL,
     comic_id        BIGINT    NULL,
     creator_id      BIGINT    NULL,
+    anilist_media_id BIGINT   NULL,
+    anilist_title   NVARCHAR(300) NULL,
+    anilist_cover_url NVARCHAR(1000) NULL,
     notify_enabled  BIT       NOT NULL CONSTRAINT DF_follows_notify DEFAULT 1,
     created_at      DATETIME2 NOT NULL CONSTRAINT DF_follows_created_at DEFAULT SYSDATETIME(),
     CONSTRAINT PK_follows            PRIMARY KEY (id),
@@ -481,8 +511,12 @@ CREATE TABLE follows (
     CONSTRAINT FK_follows_comic      FOREIGN KEY (comic_id) REFERENCES comics(id) ON DELETE CASCADE,
     CONSTRAINT FK_follows_creator    FOREIGN KEY (creator_id) REFERENCES users(id),
     CONSTRAINT CK_follows_target CHECK (
-        (target_type = 'COMIC' AND comic_id IS NOT NULL AND creator_id IS NULL)
-        OR (target_type = 'CREATOR' AND comic_id IS NULL AND creator_id IS NOT NULL)
+        (target_type = 'COMIC' AND comic_id IS NOT NULL AND creator_id IS NULL
+            AND anilist_media_id IS NULL)
+        OR (target_type = 'CREATOR' AND comic_id IS NULL AND creator_id IS NOT NULL
+            AND anilist_media_id IS NULL)
+        OR (target_type = 'ANILIST' AND comic_id IS NULL AND creator_id IS NULL
+            AND anilist_media_id IS NOT NULL AND anilist_title IS NOT NULL)
     )
 );
 GO
@@ -493,6 +527,10 @@ GO
 
 CREATE UNIQUE INDEX UX_follows_user_creator
     ON follows (user_id, creator_id) WHERE target_type = 'CREATOR';
+GO
+
+CREATE UNIQUE INDEX UX_follows_user_anilist
+    ON follows (user_id, anilist_media_id) WHERE target_type = 'ANILIST';
 GO
 
 CREATE TABLE notifications (
@@ -587,17 +625,21 @@ CREATE INDEX IX_chapters_comic_id ON chapters (comic_id);
 
 -- Bình luận: tải bình luận của truyện / chapter / các reply
 CREATE INDEX IX_comments_comic_created ON comments (comic_id, created_at DESC);
+CREATE INDEX IX_comments_anilist_created ON comments (anilist_media_id, created_at DESC);
 CREATE INDEX IX_comments_chapter_id    ON comments (chapter_id);
 CREATE INDEX IX_comments_parent_id     ON comments (parent_id);
 CREATE INDEX IX_comments_user_id       ON comments (user_id);
 
 -- Đánh giá: tính điểm trung bình theo truyện
 CREATE INDEX IX_ratings_comic_id ON ratings (comic_id);
+CREATE INDEX IX_ratings_anilist_id ON ratings (anilist_media_id);
 
 -- Bookmark / follow / lịch sử: xem danh sách của một user
 CREATE INDEX IX_bookmarks_user_id       ON bookmarks (user_id, created_at DESC);
+CREATE INDEX IX_bookmarks_anilist_id    ON bookmarks (anilist_media_id);
 CREATE INDEX IX_follows_comic_id        ON follows (comic_id);
 CREATE INDEX IX_follows_creator_id      ON follows (creator_id);
+CREATE INDEX IX_follows_anilist_id      ON follows (anilist_media_id);
 CREATE INDEX IX_reading_history_user_at ON reading_history (user_id, read_at DESC);
 
 -- Token: dọn token hết hạn, tìm token theo user

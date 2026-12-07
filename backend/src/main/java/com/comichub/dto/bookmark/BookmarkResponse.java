@@ -14,7 +14,9 @@ import java.time.LocalDateTime;
 
 public record BookmarkResponse(
         Long id,
+        String targetType,
         Long comicId,
+        Long anilistMediaId,
         String title,
         String slug,
         String coverUrl,

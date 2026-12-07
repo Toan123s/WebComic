@@ -57,11 +57,24 @@ public class RatingService {
 
         return ratingRepository.findByUser_IdAndComic_Id(user.getId(), comic.getId())
                 .map(rating -> toResponse(
-                        comic.getId(), rating,
+                        comic.getId(), null, rating,
                         comic.getRatingAvg(), comic.getRatingCount()))
                 .orElseGet(() -> new RatingResponse(
-                        comic.getId(), null, null,
+                        comic.getId(), null, null, null,
                         comic.getRatingAvg(), comic.getRatingCount(), null));
+    }
+
+    public RatingResponse getAniListRating(Long aniListMediaId) {
+        validateAniListId(aniListMediaId);
+        Long viewerId = currentUserId();
+        RatingRepository.RatingSummary summary = ratingRepository.summarizeAniList(aniListMediaId);
+        BigDecimal average = average(summary);
+        int total = total(summary);
+        Rating rating = viewerId == null
+                ? null
+                : ratingRepository.findByUser_IdAndAniListMediaId(viewerId, aniListMediaId)
+                        .orElse(null);
+        return toResponse(aniListMediaId, rating, average, total);
     }
 
     @Transactional
@@ -97,7 +110,28 @@ public class RatingService {
                 : BigDecimal.valueOf(summary.getAverage()).setScale(2, RoundingMode.HALF_UP);
         ratingRepository.updateComicRatingStats(comic.getId(), average, total);
 
-        return toResponse(comic.getId(), saved, average, total);
+        return toResponse(comic.getId(), null, saved, average, total);
+    }
+
+    @Transactional
+    public RatingResponse rateAniList(
+            Long aniListMediaId, RatingRequest request) {
+        requireReaderRole();
+        validateAniListId(aniListMediaId);
+        User user = getCurrentUser();
+        Rating rating = ratingRepository
+                .findByUser_IdAndAniListMediaId(user.getId(), aniListMediaId)
+                .orElseGet(() -> {
+                    Rating created = new Rating();
+                    created.setUser(user);
+                    created.setAniListMediaId(aniListMediaId);
+                    return created;
+                });
+        rating.setScore(request.score().byteValue());
+        rating.setReview(normalizeReview(request.review()));
+        Rating saved = ratingRepository.saveAndFlush(rating);
+        RatingRepository.RatingSummary summary = ratingRepository.summarizeAniList(aniListMediaId);
+        return toResponse(aniListMediaId, saved, average(summary), total(summary));
     }
 
     private Comic findPublicComic(Long id) {
@@ -156,13 +190,60 @@ public class RatingService {
     }
 
     private RatingResponse toResponse(
-            Long comicId, Rating rating, BigDecimal average, Integer total) {
+            Long comicId,
+            Long aniListMediaId,
+            Rating rating,
+            BigDecimal average,
+            Integer total) {
         return new RatingResponse(
                 comicId,
+                aniListMediaId,
                 rating.getScore() == null ? null : rating.getScore().intValue(),
                 rating.getReview(),
                 average,
                 total,
                 rating.getUpdatedAt());
+    }
+
+    private RatingResponse toResponse(
+            Long aniListMediaId, Rating rating, BigDecimal average, Integer total) {
+        return new RatingResponse(
+                null,
+                aniListMediaId,
+                rating == null || rating.getScore() == null
+                        ? null
+                        : rating.getScore().intValue(),
+                rating == null ? null : rating.getReview(),
+                average,
+                total,
+                rating == null ? null : rating.getUpdatedAt());
+    }
+
+    private BigDecimal average(RatingRepository.RatingSummary summary) {
+        return summary.getAverage() == null
+                ? BigDecimal.ZERO.setScale(2)
+                : BigDecimal.valueOf(summary.getAverage()).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private int total(RatingRepository.RatingSummary summary) {
+        return summary.getTotal() == null ? 0 : summary.getTotal().intValue();
+    }
+
+    private void validateAniListId(Long aniListMediaId) {
+        if (aniListMediaId == null || aniListMediaId <= 0) {
+            throw new IllegalArgumentException("ID manga AniList phải là số nguyên dương");
+        }
+    }
+
+    private Long currentUserId() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || "anonymousUser".equals(authentication.getPrincipal())) {
+            return null;
+        }
+        return userRepository.findByUsername(authentication.getName())
+                .map(User::getId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Không tìm thấy tài khoản hiện tại"));
     }
 }

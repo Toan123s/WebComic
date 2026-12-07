@@ -2,9 +2,11 @@ import { apiClient } from './apiClient'
 import type { Follow, FollowPage } from '../../types/social'
 
 export interface FollowRequest {
-  targetType: 'COMIC' | 'CREATOR'
+  targetType: 'COMIC' | 'CREATOR' | 'ANILIST'
   targetId: number
   notifyEnabled?: boolean
+  targetName?: string
+  targetImageUrl?: string | null
 }
 
 export interface FollowFilters {

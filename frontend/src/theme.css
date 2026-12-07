@@ -1225,7 +1225,7 @@ body {
   pointer-events: none;
 }
 
-.waka-detail-page > * {
+.waka-detail-page > *:not(.waka-detail-glow) {
   position: relative;
   z-index: 1;
 }
@@ -2214,6 +2214,73 @@ body {
   color: var(--accent);
 }
 
+.mangadex-search-form {
+  display: flex;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.mangadex-search-form input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  color: #f2f2f2;
+  background: #1c1c1e;
+}
+
+.mangadex-match-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.mangadex-match-card {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.mangadex-match-cover {
+  width: 48px;
+  height: 64px;
+  aspect-ratio: auto;
+}
+
+.mangadex-match-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mangadex-match-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.mangadex-match-copy strong {
+  overflow: hidden;
+  color: #f2f2f2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mangadex-match-copy span,
+.mangadex-match-copy small {
+  overflow: hidden;
+  color: #b3b3b3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mangadex-reader {
   min-height: 100vh;
   background: #121214;
@@ -2261,6 +2328,38 @@ body {
   background: #1c1c1e;
 }
 
+.mangadex-language-picker select,
+.mangadex-reader-chapter-controls select {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: #1c1c1e;
+  color: #f2f2f2;
+}
+
+.mangadex-reader-chapter-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px;
+  background: #171719;
+}
+
+.mangadex-reader-chapter-controls > span {
+  max-width: min(45vw, 600px);
+  color: #b3b3b3;
+  font-size: 13px;
+  text-align: center;
+}
+
+.anilist-social-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 /* ===== Responsive Breakpoints ===== */
 @media (max-width: 1180px) {
   .waka-updates-grid {
@@ -2274,6 +2373,26 @@ body {
 
   .waka-footer-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .mangadex-search-form {
+    flex-direction: column;
+  }
+
+  .mangadex-match-card {
+    grid-template-columns: 42px minmax(0, 1fr);
+  }
+
+  .mangadex-match-cover {
+    width: 42px;
+    height: 56px;
+  }
+
+  .mangadex-match-card .button {
+    grid-column: 2;
+    justify-self: start;
   }
 }
 
@@ -2357,6 +2476,19 @@ body {
     min-height: 34px;
     padding-inline: 10px;
     font-size: 13px;
+  }
+
+  .mangadex-reader-toolbar {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .mangadex-reader-actions {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+
+  .mangadex-reader-chapter-controls {
+    flex-wrap: wrap;
   }
 
   .comic-grid,
@@ -2570,5 +2702,300 @@ body {
   .comic-card,
   .waka-coverflow-slide {
     transition: none;
+  }
+}
+
+.admin-login-page {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  overflow: hidden;
+  padding: 36px 20px;
+  color: #eef4f2;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(21, 176, 136, 0.1), transparent 48%),
+    #101412;
+}
+
+.admin-login-orb {
+  position: absolute;
+  z-index: 0;
+  width: 360px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  filter: blur(100px);
+  opacity: 0.18;
+  pointer-events: none;
+}
+
+.admin-login-orb--primary {
+  top: -230px;
+  left: calc(50% - 360px);
+  background: #15b088;
+}
+
+.admin-login-orb--secondary {
+  right: calc(50% - 470px);
+  bottom: -270px;
+  background: #4667ca;
+}
+
+.admin-login-shell {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 440px);
+}
+
+.admin-login-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 24px 4px;
+  color: #f2f7f5;
+  text-decoration: none;
+}
+
+.admin-login-brand-mark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid rgba(21, 176, 136, 0.45);
+  border-radius: 12px;
+  color: #51d9b3;
+  background: rgba(21, 176, 136, 0.12);
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.admin-login-brand-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.admin-login-brand-copy strong {
+  font-size: 15px;
+  letter-spacing: 0.12em;
+}
+
+.admin-login-brand-copy small {
+  color: #8d9994;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.admin-login-card {
+  padding: clamp(26px, 6vw, 40px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(28, 35, 32, 0.98), rgba(20, 24, 22, 0.98));
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.42);
+}
+
+.admin-login-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  margin-bottom: 22px;
+  border: 1px solid rgba(21, 176, 136, 0.28);
+  border-radius: 14px;
+  color: #4bd4ac;
+  background: rgba(21, 176, 136, 0.1);
+}
+
+.admin-login-icon svg {
+  width: 25px;
+  height: 25px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.admin-login-eyebrow {
+  margin: 0 0 8px;
+  color: #54d3af;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.16em;
+}
+
+.admin-login-card h1 {
+  margin: 0;
+  color: #f3f6f5;
+  font-size: clamp(24px, 5vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+.admin-login-intro {
+  margin: 10px 0 0;
+  color: #a7b0ac;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.admin-login-form {
+  display: grid;
+  gap: 17px;
+  margin-top: 28px;
+}
+
+.admin-login-form > label {
+  display: grid;
+  gap: 8px;
+  color: #dce4e0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-login-form input:not([type="checkbox"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 13px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9px;
+  outline: none;
+  color: #f1f5f3;
+  background: #121714;
+  font: inherit;
+  font-size: 13px;
+}
+
+.admin-login-form input:not([type="checkbox"])::placeholder {
+  color: #737e78;
+}
+
+.admin-login-form input:not([type="checkbox"]):focus {
+  border-color: #31c49a;
+  box-shadow: 0 0 0 3px rgba(21, 176, 136, 0.14);
+}
+
+.admin-login-password {
+  position: relative;
+  display: block;
+}
+
+.admin-login-password input {
+  padding-right: 58px !important;
+}
+
+.admin-login-password button {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  transform: translateY(-50%);
+  color: #8e9b95;
+  background: transparent;
+  cursor: pointer;
+}
+
+.admin-login-password button svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.admin-login-password button:hover {
+  color: #53d2ad;
+}
+
+.admin-login-password button:focus-visible {
+  outline: 2px solid #53d2ad;
+  outline-offset: 2px;
+}
+
+.admin-login-card .form-error {
+  margin: -4px 0 0;
+  font-size: 12px;
+}
+
+.admin-login-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #a9b3ae;
+  font-size: 11px;
+}
+
+.admin-login-options a,
+.admin-login-footer a {
+  color: #55d3b0;
+  text-decoration: none;
+}
+
+.admin-login-options a:hover,
+.admin-login-footer a:hover {
+  color: #8ce7ce;
+}
+
+.admin-login-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.admin-login-remember input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #15b088;
+}
+
+.admin-login-form .button {
+  min-height: 46px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+
+.admin-login-security-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  color: #929e98;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.admin-login-security-note span {
+  color: #46cda6;
+  font-size: 9px;
+}
+
+.admin-login-footer {
+  display: flex;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 20px;
+  color: #76817b;
+  font-size: 11px;
+}
+
+@media (max-width: 520px) {
+  .admin-login-page {
+    padding: 24px 15px;
+  }
+
+  .admin-login-card {
+    padding: 26px 21px;
   }
 }

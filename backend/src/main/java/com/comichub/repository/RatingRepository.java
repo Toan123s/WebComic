@@ -13,6 +13,15 @@ public interface RatingRepository extends JpaRepository<Rating, Long> {
 
     Optional<Rating> findByUser_IdAndComic_Id(Long userId, Long comicId);
 
+    Optional<Rating> findByUser_IdAndAniListMediaId(Long userId, Long aniListMediaId);
+
+    @Query("""
+            SELECT AVG(r.score) AS average, COUNT(r) AS total
+            FROM Rating r
+            WHERE r.aniListMediaId = :aniListMediaId
+            """)
+    RatingSummary summarizeAniList(@Param("aniListMediaId") Long aniListMediaId);
+
     // Tính điểm trung bình và tổng số lượt đánh giá trực tiếp từ DB.
     @Query("""
             SELECT AVG(r.score) AS average, COUNT(r) AS total

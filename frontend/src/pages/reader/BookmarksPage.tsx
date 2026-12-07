@@ -56,9 +56,9 @@ export function BookmarksPage() {
         <div>
           <span className="eyebrow">GÓC RIÊNG CỦA BẠN</span>
           <h1>Tủ truyện<br /><span>đã lưu.</span></h1>
-          <p>Những bộ truyện bạn yêu thích, luôn nằm trong tầm tay.</p>
+          <p>Truyện ComicHub và manga AniList bạn muốn đọc lại.</p>
         </div>
-        <div className="library-count"><strong>{bookmarks.length}</strong><span>truyện trong tủ</span></div>
+        <div className="library-count"><strong>{bookmarks.length}</strong><span>mục trong tủ</span></div>
       </div>
 
       {loading ? (
@@ -74,18 +74,26 @@ export function BookmarksPage() {
         />
       ) : (
         <div className="library-list bookmark-grid">
-          {bookmarks.map((bookmark) => (
-            <article className="library-card" key={bookmark.id}>
-              <Link className="library-cover-link" to={`/comics/${bookmark.comicId}`}>
+          {bookmarks.map((bookmark) => {
+            const path = bookmark.targetType === 'ANILIST' && bookmark.anilistMediaId !== null
+              ? `/anilist/${bookmark.anilistMediaId}`
+              : bookmark.comicId !== null
+                ? `/comics/${bookmark.comicId}`
+                : '/reader/bookmarks'
+            return (
+              <article className="library-card" key={bookmark.id}>
+              <Link className="library-cover-link" to={path}>
                 <CoverImage className="library-cover" src={bookmark.coverUrl} title={bookmark.title} />
               </Link>
               <div className="library-card-copy">
                 <span className="eyebrow">ĐÃ LƯU {formatDate(bookmark.createdAt)}</span>
-                <Link className="library-title" to={`/comics/${bookmark.comicId}`}>{bookmark.title}</Link>
+                <Link className="library-title" to={path}>{bookmark.title}</Link>
                 <p>Tiếp tục khám phá chương truyện mới nhất.</p>
               </div>
               <div className="library-card-actions">
-                <Link className="button button-primary button-small" to={`/comics/${bookmark.comicId}`}>Mở truyện →</Link>
+                <Link className="button button-primary button-small" to={path}>
+                  {bookmark.targetType === 'ANILIST' ? 'Mở manga →' : 'Mở truyện →'}
+                </Link>
                 <button
                   className="text-button remove-button"
                   disabled={removingId === bookmark.id}
@@ -95,8 +103,9 @@ export function BookmarksPage() {
                   {removingId === bookmark.id ? 'Đang xóa...' : 'Bỏ lưu'}
                 </button>
               </div>
-            </article>
-          ))}
+              </article>
+            )
+          })}
         </div>
       )}
     </main>

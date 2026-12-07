@@ -28,3 +28,10 @@ export interface MangaDexPageData {
   scanlationGroups: string[]
   mangaDexChapterUrl: string
 }
+
+export interface MangaDexReaderContext {
+  mediaId: number
+  mangaId: string
+  mangaTitle: string
+  language: string
+}

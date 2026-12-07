@@ -1,6 +1,8 @@
 export interface Comment {
   id: number
-  comicId: number
+  comicId: number | null
+  anilistMediaId: number | null
+  anilistTitle: string | null
   chapterId: number | null
   parentId: number | null
   userId: number
@@ -14,7 +16,7 @@ export interface Comment {
 
 export interface Follow {
   id: number
-  targetType: 'COMIC' | 'CREATOR'
+  targetType: 'COMIC' | 'CREATOR' | 'ANILIST'
   targetId: number
   targetName: string
   targetImageUrl: string | null
@@ -31,7 +33,8 @@ export interface FollowPage {
 }
 
 export interface Rating {
-  comicId: number
+  comicId: number | null
+  anilistMediaId: number | null
   score: number | null
   review: string | null
   ratingAvg: number
