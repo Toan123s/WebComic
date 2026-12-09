@@ -16,7 +16,6 @@ import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage'
 import { AdminProfilePage } from '../pages/admin/AdminProfilePage'
 import { CategoryManagementPage } from '../pages/admin/CategoryManagementPage'
 import { ComicManagementPage } from '../pages/admin/ComicManagementPage'
-import { CommentModerationPage } from '../pages/admin/CommentModerationPage'
 import { ModerationLogsPage } from '../pages/admin/ModerationLogsPage'
 import { ReportManagementPage } from '../pages/admin/ReportManagementPage'
 import { RoleManagementPage } from '../pages/admin/RoleManagementPage'
@@ -27,7 +26,6 @@ import { ChapterRevisionEditorPage } from '../pages/creator/ChapterRevisionEdito
 import { ChapterRevisionsPage } from '../pages/creator/ChapterRevisionsPage'
 import { CreatorChaptersPage } from '../pages/creator/CreatorChaptersPage'
 import { ComicEditorPage } from '../pages/creator/ComicEditorPage'
-import { CreatorAIChatPage } from '../pages/creator/CreatorAIChatPage'
 import { CreatorDashboardPage } from '../pages/creator/CreatorDashboardPage'
 import { CreatorProfilePage } from '../pages/creator/CreatorProfilePage'
 import { MyComicsPage } from '../pages/creator/MyComicsPage'
@@ -41,8 +39,8 @@ import { ReadingHistoryPage } from '../pages/reader/ReadingHistoryPage'
 import { SearchPage } from '../pages/reader/SearchPage'
 import { SubscriptionPage } from '../pages/reader/SubscriptionPage'
 import { PaymentResultPage } from '../pages/reader/PaymentResultPage'
-import { AniListCatalogPage } from '../pages/reader/AniListCatalogPage'
 import { AniListDetailPage } from '../pages/reader/AniListDetailPage'
+import { MangaDexDetailPage } from '../pages/reader/MangaDexDetailPage'
 import { MangaDexReaderPage } from '../pages/reader/MangaDexReaderPage'
 import { getRoleHomePath, hasWorkspaceRole } from '../utils/authRoutes'
 
@@ -128,8 +126,8 @@ function RouteTable() {
       <Route element={<RequireReaderArea />}>
         <Route element={<ReaderLayout />}>
           <Route element={<HomePage />} index />
-          <Route element={<AniListCatalogPage />} path="anilist" />
           <Route element={<AniListDetailPage />} path="anilist/:mediaId" />
+          <Route element={<MangaDexDetailPage />} path="mangadex/:mangaId" />
           <Route element={<SearchPage />} path="search" />
           <Route element={<SearchPage />} path="updates" />
           <Route element={<SubscriptionPage planCode="READER_AI" />} path="plans" />
@@ -166,7 +164,6 @@ function RouteTable() {
                 element={<ChapterRevisionEditorPage />}
                 path="chapters/:chapterId/revisions/:revisionId"
               />
-              <Route element={<CreatorAIChatPage />} path="ai" />
             </Route>
           </Route>
         </Route>
@@ -182,7 +179,6 @@ function RouteTable() {
           <Route element={<RequireRoles loginPath="/admin/login" roles={['ADMIN', 'MODERATOR']} />}>
             <Route element={<ComicManagementPage />} path="comics" />
             <Route element={<ReportManagementPage />} path="reports" />
-            <Route element={<CommentModerationPage />} path="comments" />
           </Route>
         </Route>
       </Route>

@@ -93,3 +93,10 @@ Chốt page index, response phân trang và format lỗi phù hợp code hiện 
 - Report chỉ nhận nội dung public, có target `COMIC`, `CHAPTER`, `COMMENT` và reason `SPAM`, `INAPPROPRIATE`, `COPYRIGHT`, `OTHER`. Luồng trạng thái là `OPEN → IN_PROGRESS → RESOLVED/REJECTED`; kết luận cuối cần resolution note.
 - MODERATOR/ADMIN xử lý queue; ADMIN xem dashboard. Người gửi không tự xử lý report; moderator không tự kiểm duyệt comment của mình.
 - Trạng thái: Đã chốt ngày 2026-11-14; API comment/report/dashboard đã được kiểm thử tích hợp trên SQL Server local. Migration 005 đã áp dụng; migration 004 được xác nhận trong schema local. Các kiểm tra còn lại theo checklist vẫn cần hoàn tất trước khi nghiệm thu toàn bộ.
+
+## D-025 — Ngưỡng AI tự kiểm duyệt bình luận
+- Bình luận an toàn chỉ tự chuyển `VISIBLE` khi AI trả `APPROVE`/`NONE` với confidence từ `0.85`.
+- Bình luận có category vi phạm rõ ràng tự chuyển `REJECTED` khi confidence **trên `0.70`**, kể cả AI đánh dấu `REVIEW`.
+- Không có hàng đợi thủ công. Các trường hợp còn lại — gồm AI chưa đủ chắc, `REVIEW`, lỗi hoặc chưa cấu hình — tự chuyển `REJECTED` với lý do chưa thể xác minh bình luận an toàn.
+- Từ chối tự động chỉ áp dụng cho bình luận, không khóa tài khoản người viết.
+- Trạng thái: Accepted.

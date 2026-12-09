@@ -128,7 +128,64 @@ class CommentServiceTest {
     }
 
     @Test
-    void lowConfidenceAssessmentLeavesCommentPending() {
+    void reviewAssessmentWithNegativeConfidenceAbove70PercentRejectsComment() {
+        Comment comment = comment(41L, user(2L, "reader"), comic(12L), "PENDING");
+        comment.setContent("Spam");
+        when(commentRepository.findWithDetailsById(41L)).thenReturn(Optional.of(comment));
+        when(commentRepository.save(comment)).thenReturn(comment);
+
+        commentService.applyAiAssessment(
+                41L,
+                "Spam",
+                new CommentModerationService.Assessment(
+                        CommentModerationService.Action.REVIEW, "SPAM", 0.71));
+
+        assertEquals("REJECTED", comment.getStatus());
+        assertEquals(
+                "AI tự động từ chối: spam hoặc quảng cáo không phù hợp.",
+                comment.getHiddenReason());
+    }
+
+    @Test
+    void negativeConfidenceAt70PercentIsRejectedAsUncertain() {
+        Comment comment = comment(41L, user(2L, "reader"), comic(12L), "PENDING");
+        comment.setContent("Có thể là spam");
+        when(commentRepository.findWithDetailsById(41L)).thenReturn(Optional.of(comment));
+
+        commentService.applyAiAssessment(
+                41L,
+                "Có thể là spam",
+                new CommentModerationService.Assessment(
+                        CommentModerationService.Action.REVIEW, "SPAM", 0.70));
+
+        assertEquals("REJECTED", comment.getStatus());
+        assertEquals(
+                "AI tự động từ chối: không thể xác nhận bình luận phù hợp với quy tắc cộng đồng.",
+                comment.getHiddenReason());
+        verify(commentRepository).save(comment);
+    }
+
+    @Test
+    void uncertainOtherCategoryIsRejected() {
+        Comment comment = comment(41L, user(2L, "reader"), comic(12L), "PENDING");
+        comment.setContent("Cần xem xét");
+        when(commentRepository.findWithDetailsById(41L)).thenReturn(Optional.of(comment));
+
+        commentService.applyAiAssessment(
+                41L,
+                "Cần xem xét",
+                new CommentModerationService.Assessment(
+                        CommentModerationService.Action.REVIEW, "OTHER", 0.0));
+
+        assertEquals("REJECTED", comment.getStatus());
+        assertEquals(
+                "AI tự động từ chối: không thể xác nhận bình luận phù hợp với quy tắc cộng đồng.",
+                comment.getHiddenReason());
+        verify(commentRepository).save(comment);
+    }
+
+    @Test
+    void lowConfidenceSafeAssessmentIsRejectedAsUncertain() {
         Comment comment = comment(41L, user(2L, "reader"), comic(12L), "PENDING");
         comment.setContent("Không rõ");
         when(commentRepository.findWithDetailsById(41L)).thenReturn(Optional.of(comment));
@@ -139,8 +196,11 @@ class CommentServiceTest {
                 new CommentModerationService.Assessment(
                         CommentModerationService.Action.APPROVE, "NONE", 0.70));
 
-        assertEquals("PENDING", comment.getStatus());
-        verify(commentRepository, never()).save(comment);
+        assertEquals("REJECTED", comment.getStatus());
+        assertEquals(
+                "AI tự động từ chối: không thể xác nhận bình luận phù hợp với quy tắc cộng đồng.",
+                comment.getHiddenReason());
+        verify(commentRepository).save(comment);
     }
 
     @Test

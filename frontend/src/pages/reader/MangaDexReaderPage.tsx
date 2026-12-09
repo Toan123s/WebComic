@@ -10,15 +10,15 @@ import type { MangaDexChapter, MangaDexPageData, MangaDexReaderContext } from '.
 function isMangaDexReaderContext(value: unknown): value is MangaDexReaderContext {
   return typeof value === 'object'
     && value !== null
-    && 'mediaId' in value
-    && typeof value.mediaId === 'number'
-    && Number.isSafeInteger(value.mediaId)
+    && (!('mediaId' in value)
+      || (typeof value.mediaId === 'number' && Number.isSafeInteger(value.mediaId)))
     && 'mangaId' in value
     && typeof value.mangaId === 'string'
     && 'mangaTitle' in value
     && typeof value.mangaTitle === 'string'
     && 'language' in value
     && typeof value.language === 'string'
+    && (!('detailPath' in value) || typeof value.detailPath === 'string')
 }
 
 export function MangaDexReaderPage() {
@@ -28,6 +28,8 @@ export function MangaDexReaderPage() {
   const readerContext = isMangaDexReaderContext(location.state) ? location.state : null
   const readerMangaId = readerContext?.mangaId ?? ''
   const readerLanguage = readerContext?.language ?? ''
+  const mangaDetailPath = readerContext?.detailPath
+    ?? (readerContext?.mediaId ? `/anilist/${readerContext.mediaId}` : '/#mangadex')
   const [loadResult, setLoadResult] = useState<{
     chapterId: string
     data: MangaDexPageData | null
@@ -40,6 +42,7 @@ export function MangaDexReaderPage() {
   } | null>(null)
   const [dataSaver, setDataSaver] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
+  const [retry, setRetry] = useState(0)
   const loading = !chapterId || loadResult?.chapterId !== chapterId
 
   useEffect(() => {
@@ -60,7 +63,7 @@ export function MangaDexReaderPage() {
         })
       })
     return () => { active = false }
-  }, [chapterId])
+  }, [chapterId, retry])
 
   useEffect(() => {
     let active = true
@@ -119,11 +122,17 @@ export function MangaDexReaderPage() {
       <main className="reader-content">
         <Link
           className="back-link"
-          to={readerContext ? `/anilist/${readerContext.mediaId}` : '/anilist'}
+          to={mangaDetailPath}
         >
-          <span aria-hidden="true">←</span> {readerContext ? 'Thông tin manga' : 'Trở về AniList'}
+          <span aria-hidden="true">←</span> {readerContext ? 'Thông tin manga' : 'Thư viện'}
         </Link>
-        <ErrorMessage message={error || 'Không tải được chương MangaDex.'} />
+        <ErrorMessage
+          message={error || 'Không tải được chương MangaDex.'}
+          onRetry={() => {
+            setLoadResult(null)
+            setRetry((value) => value + 1)
+          }}
+        />
       </main>
     )
   }
@@ -133,7 +142,7 @@ export function MangaDexReaderPage() {
       <header className="mangadex-reader-toolbar">
         <Link
           className="back-link"
-          to={readerContext ? `/anilist/${readerContext.mediaId}` : '/anilist'}
+          to={mangaDetailPath}
         >
           <span aria-hidden="true">←</span> {readerContext ? 'Thông tin manga' : 'Thư viện'}
         </Link>

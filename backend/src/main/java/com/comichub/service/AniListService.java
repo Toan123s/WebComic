@@ -54,6 +54,7 @@ public class AniListService {
                 media(type: MANGA, search: $search, genre: $genre, status: $status, sort: $sort, isAdult: false) {
                   id
                   title { english romaji native }
+                  synonyms
                   coverImage { extraLarge large }
                   description
                   status
@@ -75,6 +76,7 @@ public class AniListService {
               Media(id: $id, type: MANGA, isAdult: false) {
                 id
                 title { english romaji native }
+                synonyms
                 coverImage { extraLarge large }
                 description
                 status
@@ -270,6 +272,15 @@ public class AniListService {
         Integer popularity = popularityNode.canConvertToInt() ? popularityNode.intValue() : null;
         JsonNode updatedNode = media.path("updatedAt");
         Long updatedAt = updatedNode.canConvertToLong() ? updatedNode.longValue() : null;
+        List<String> synonyms = new ArrayList<>();
+        JsonNode synonymNodes = media.path("synonyms");
+        if (synonymNodes.isArray()) {
+            synonymNodes.forEach(synonym -> {
+                if (synonym.isString() && !synonym.asString().isBlank()) {
+                    synonyms.add(synonym.asString());
+                }
+            });
+        }
         return new AniListMediaResponse(
                 media.path("id").longValue(),
                 title,
@@ -283,7 +294,8 @@ public class AniListService {
                 text(media, "siteUrl"),
                 averageScore,
                 popularity,
-                updatedAt);
+                updatedAt,
+                List.copyOf(synonyms));
     }
 
     private static List<String> authors(JsonNode edges) {

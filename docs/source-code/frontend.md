@@ -68,7 +68,6 @@ Frontend là ứng dụng SPA xây dựng bằng **React 19 + TypeScript + Vite 
 | | `/studio/chapters/:chapterId/pages` | `+ RequireActiveCreatorPlan` | `ChapterPagesPage` |
 | | `/studio/chapters/:chapterId/revisions` | `+ RequireActiveCreatorPlan` | `ChapterRevisionsPage` |
 | | `/studio/chapters/:chapterId/revisions/:revisionId` | `+ RequireActiveCreatorPlan` | `ChapterRevisionEditorPage` |
-| | `/studio/ai` | `+ RequireActiveCreatorPlan` | `CreatorAIChatPage` |
 | **Admin / Mod** | `/admin` | `RequireAuthenticated` + `ADMIN` + `WorkspaceLayout` | `AdminDashboardPage` |
 | | `/admin/users` | `ADMIN` | `UserManagementPage` |
 | | `/admin/categories` | `ADMIN` | `CategoryManagementPage` |
@@ -77,7 +76,6 @@ Frontend là ứng dụng SPA xây dựng bằng **React 19 + TypeScript + Vite 
 | | `/admin/profile` | `ADMIN` | `AdminProfilePage` |
 | | `/admin/comics` | `ADMIN` hoặc `MODERATOR` | `ComicManagementPage` |
 | | `/admin/reports` | `ADMIN` hoặc `MODERATOR` | `ReportManagementPage` |
-| | `/admin/comments` | `ADMIN` hoặc `MODERATOR` | `CommentModerationPage` |
 | **Auth & Pháp lý** | `/login` | Public | `LoginPage` |
 | | `/register`, `/register/creator` | Public | `RegisterPage` (`creatorSignup`) |
 | | `/oauth/callback` | Public | `OAuthCallbackPage` |
@@ -132,12 +130,12 @@ Frontend là ứng dụng SPA xây dựng bằng **React 19 + TypeScript + Vite 
 - `CreatorChaptersPage` & `ChapterEditorPage`: tổng hợp và lọc chapter của các truyện đang sở hữu, tạo/sửa chapter `DRAFT`/`REJECTED`, gửi duyệt khi có trang.
 - `ChapterPagesPage`: hàng đợi file local kiểm tra JPEG/PNG/WebP và sắp xếp trước khi upload, sắp xếp lại/xóa trang đã lưu.
 - `ChapterRevisionsPage` & `ChapterRevisionEditorPage`: tạo, chỉnh sửa, sắp xếp/thêm/xóa trang snapshot và gửi duyệt revision cho chapter đã `PUBLISHED`.
-- `CreatorProfilePage` & `CreatorAIChatPage`: cập nhật hồ sơ tác giả và sử dụng `<ReaderAiChat mode="creator" />`.
+- `CreatorProfilePage`: cập nhật hồ sơ tác giả.
 
 ### Admin & Moderation (`pages/admin/`)
-- `AdminDashboardPage` & `AdminAnalyticsPanel`: biểu đồ SVG doanh thu và đăng ký user theo kỳ (`TODAY`, `LAST_7_DAYS`, `LAST_30_DAYS`), phân bổ doanh thu theo gói, bảng thống kê thanh toán từng user và các chỉ số hàng đợi kiểm duyệt.
+- `AdminDashboardPage` & `AdminAnalyticsPanel`: thống kê doanh thu, đơn thanh toán, giá trị đơn trung bình, đăng ký user, thuê bao và trạng thái tài khoản; có biểu đồ theo ngày, phân bổ doanh thu theo gói và xuất báo cáo tổng hợp ra `.xlsx` hoặc in/lưu PDF theo kỳ đã chọn.
 - `ComicManagementPage`: 6 hàng đợi (`comics`, `approved-comics`, `comic-revisions`, `chapters`, `approved-chapters`, `chapter-revisions`); chỉ `ADMIN` mới thấy hàng đợi `approved-*` và nút publish.
-- `CommentModerationPage`: duyệt hoặc từ chối (kèm lý do) bình luận `PENDING`.
+- Bình luận được AI tự duyệt hoặc từ chối; không có trang hàng đợi kiểm duyệt thủ công.
 - `ReportManagementPage`: lọc theo trạng thái/loại đối tượng, xử lý report theo luồng `OPEN` -> `IN_PROGRESS` -> `RESOLVED`/`REJECTED`.
 - `UserManagementPage`, `CategoryManagementPage`, `RoleManagementPage`, `ModerationLogsPage`, `AdminProfilePage`: quản lý người dùng (`ACTIVE`/`BANNED`, chặn tự khóa mình), CRUD thể loại, gán role, tra cứu log kiểm duyệt và hồ sơ admin.
 

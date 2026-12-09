@@ -15,5 +15,6 @@ public record AniListMediaResponse(
         String sourceUrl,
         Integer averageScore,
         Integer popularity,
-        Long updatedAt) {
+        Long updatedAt,
+        List<String> synonyms) {
 }

@@ -1,14 +1,17 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import axios from 'axios'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
 import { Loading } from '../../components/common/Loading'
 import { AniListSocialPanel } from '../../components/reader/AniListSocialPanel'
 import { CoverImage } from '../../components/reader/CoverImage'
 import { aniListApi } from '../../services/api/aniListApi'
+import { chapterApi } from '../../services/api/chapterApi'
+import { comicApi } from '../../services/api/comicApi'
 import { mangaDexApi } from '../../services/api/mangaDexApi'
 import { getApiErrorMessage } from '../../services/api/apiClient'
 import type { AniListMedia } from '../../types/anilist'
+import type { Chapter } from '../../types/chapter'
+import type { ComicSummary } from '../../types/comic'
 import type { MangaDexChapter, MangaDexManga, MangaDexReaderContext } from '../../types/mangadex'
 import { formatCount, formatDate } from '../../utils/media'
 import {
@@ -16,6 +19,10 @@ import {
   formatAniListRelativeTime,
   formatAniListScore,
 } from '../../utils/wakaCatalog'
+import {
+  findAniListMangaMatches,
+  findUniqueLocalComicMatch,
+} from '../../utils/aniListChapterMatching'
 
 const statusLabels: Record<string, string> = {
   FINISHED: 'Đã hoàn thành',
@@ -43,6 +50,38 @@ const languageLabels: Record<string, string> = {
   ko: '한국어',
 }
 
+type ChapterSourceResult =
+  | { id: number; source: 'comichub'; comic: ComicSummary; chapters: Chapter[] }
+  | { id: number; source: 'mangadex'; manga: MangaDexManga; chapters: MangaDexChapter[] }
+  | { id: number; source: 'not-found' }
+  | { id: number; source: 'error'; message: string }
+
+type AniListChapterEntry = {
+  id: string
+  source: 'comichub' | 'mangadex'
+  number: string
+  title: string
+  pages: number
+  publishedAt: string | null
+  externalUrl: string | null
+  language?: string
+  mangaDexChapter?: MangaDexChapter
+}
+
+async function findLocalComic(media: AniListMedia): Promise<ComicSummary | null> {
+  const titles = [...new Set(
+    [media.title, media.nativeTitle, ...(media.synonyms ?? [])]
+      .filter((title): title is string => Boolean(title?.trim()))
+      .map((title) => title.trim()),
+  )].slice(0, 5)
+  const results = await Promise.all(titles.map((keyword) => comicApi.search({
+    keyword,
+    page: 0,
+    size: 20,
+  })))
+  return findUniqueLocalComicMatch(media, results.flatMap((result) => result.content))
+}
+
 function MangaDexChapterLink({
   chapter,
   className,
@@ -54,14 +93,45 @@ function MangaDexChapterLink({
   children: ReactNode
   readerContext: MangaDexReaderContext | null
 }) {
-  if (chapter.pages <= 0) {
-    return <span className={className}>{children}</span>
+  if (chapter.pages > 0) {
+    return (
+      <Link className={className} state={readerContext ?? undefined} to={`/mangadex/read/${chapter.id}`}>
+        {children}
+      </Link>
+    )
   }
-  return (
-    <Link className={className} state={readerContext ?? undefined} to={`/mangadex/read/${chapter.id}`}>
-      {children}
-    </Link>
-  )
+  if (chapter.externalUrl) {
+    return <a className={className} href={chapter.externalUrl} rel="noreferrer" target="_blank">{children}</a>
+  }
+  return <div className={`${className} is-unavailable`}>{children}</div>
+}
+
+function AniListChapterLink({
+  chapter,
+  className,
+  children,
+  readerContext,
+}: {
+  chapter: AniListChapterEntry
+  className: string
+  children: ReactNode
+  readerContext: MangaDexReaderContext | null
+}) {
+  if (chapter.source === 'comichub') {
+    return <Link className={className} to={`/read/${chapter.id}`}>{children}</Link>
+  }
+  if (chapter.mangaDexChapter) {
+    return (
+      <MangaDexChapterLink
+        chapter={chapter.mangaDexChapter}
+        className={className}
+        readerContext={readerContext}
+      >
+        {children}
+      </MangaDexChapterLink>
+    )
+  }
+  return <div className={`${className} is-unavailable`}>{children}</div>
 }
 
 export function AniListDetailPage() {
@@ -69,8 +139,6 @@ export function AniListDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const id = Number(rawId)
   const validId = Number.isSafeInteger(id) && id > 0
-  const selectedMangaDexId = searchParams.get('md') ?? ''
-  const manualMangaDexQuery = searchParams.get('mdq') ?? ''
   const [loadResult, setLoadResult] = useState<{
     id: number
     media: AniListMedia | null
@@ -78,16 +146,9 @@ export function AniListDetailPage() {
   } | null>(null)
   const [shareNotice, setShareNotice] = useState('')
   const [shareError, setShareError] = useState('')
-  const [mangaSearchInput, setMangaSearchInput] = useState<{ id: number; value: string } | null>(null)
-  const [mangaDexResult, setMangaDexResult] = useState<{
-    id: number
-    manga: MangaDexManga | null
-    chapters: MangaDexChapter[]
-    candidates: MangaDexManga[]
-    notFound: boolean
-    error: string
-  } | null>(null)
+  const [chapterSourceResult, setChapterSourceResult] = useState<ChapterSourceResult | null>(null)
   const loading = validId && loadResult?.id !== id
+  const media = loadResult?.id === id ? loadResult.media : null
 
   useEffect(() => {
     let active = true
@@ -112,76 +173,89 @@ export function AniListDetailPage() {
 
   useEffect(() => {
     let active = true
-    if (!validId) return () => { active = false }
-    const loadMangaDex = async () => {
-      const media = await aniListApi.getById(id)
-      if (selectedMangaDexId === 'search') {
-        const query = manualMangaDexQuery || media.title
-        const candidates = await mangaDexApi.searchManga(
-          query,
-          manualMangaDexQuery ? undefined : media.nativeTitle ?? undefined,
-        )
-        if (active) setMangaDexResult({
-          id,
-          manga: null,
-          chapters: [],
-          candidates,
-          notFound: candidates.length === 0,
-          error: '',
-        })
-        return
-      }
-
-      let manga: MangaDexManga
-      if (selectedMangaDexId) {
-        manga = await mangaDexApi.getManga(selectedMangaDexId)
-      } else {
-        try {
-          manga = await mangaDexApi.findManga(media.title, media.nativeTitle ?? undefined)
-        } catch (requestError) {
-          const noExactMatch = axios.isAxiosError(requestError)
-            && requestError.response?.status === 404
-          if (!noExactMatch) throw requestError
-          const candidates = await mangaDexApi.searchManga(
-            media.title,
-            media.nativeTitle ?? undefined,
-          )
-          if (active) setMangaDexResult({
+    if (!validId || !media) return () => { active = false }
+    const loadChapters = async () => {
+      const localComic = await findLocalComic(media)
+      if (localComic) {
+        const chapters = (await chapterApi.listByComic(localComic.id))
+          .filter((chapter) => chapter.status === 'PUBLISHED')
+          .sort((left, right) => left.chapterNumber - right.chapterNumber)
+        if (chapters.length > 0) {
+          if (active) setChapterSourceResult({
             id,
-            manga: null,
-            chapters: [],
-            candidates,
-            notFound: candidates.length === 0,
-            error: '',
+            source: 'comichub',
+            comic: localComic,
+            chapters,
           })
           return
         }
       }
-      const allChapters = await mangaDexApi.listChapters(manga.id, 'all')
-      if (active) setMangaDexResult({
+
+      const candidates = await mangaDexApi.searchManga(
+        media.title,
+        media.nativeTitle ?? undefined,
+        media.synonyms,
+      )
+      const mangaMatches = findAniListMangaMatches(media, candidates)
+      if (mangaMatches.length === 0) {
+        if (active) setChapterSourceResult({
+          id,
+          source: 'not-found',
+        })
+        return
+      }
+
+      let firstMatch: { manga: MangaDexManga; chapters: MangaDexChapter[] } | null = null
+      let chapterLoadFailed = false
+      let chapterLoadError: unknown
+      for (const manga of mangaMatches.slice(0, 8)) {
+        try {
+          if (!firstMatch) firstMatch = { manga, chapters: [] }
+          if (manga.aniListId !== media.id) {
+            const latestChapters = await mangaDexApi.listLatestChapters(manga.id, 'all', 1)
+            if (!latestChapters.some((chapter) => chapter.pages > 0 || chapter.externalUrl)) continue
+          }
+
+          const chapters = await mangaDexApi.listChapters(manga.id, 'all')
+          if (chapters.some((chapter) => chapter.pages > 0 || chapter.externalUrl)) {
+            if (active) setChapterSourceResult({
+              id,
+              source: 'mangadex',
+              manga,
+              chapters,
+            })
+            return
+          }
+          if (chapters.length > 0) firstMatch = { manga, chapters }
+        } catch (requestError: unknown) {
+          if (!chapterLoadFailed) chapterLoadError = requestError
+          chapterLoadFailed = true
+        }
+      }
+
+      if (chapterLoadFailed) throw chapterLoadError
+      if (!firstMatch) {
+        if (active) setChapterSourceResult({ id, source: 'not-found' })
+        return
+      }
+      if (active) setChapterSourceResult({
         id,
-        manga,
-        chapters: allChapters,
-        candidates: [],
-        notFound: false,
-        error: '',
+        source: 'mangadex',
+        manga: firstMatch.manga,
+        chapters: firstMatch.chapters,
       })
     }
-    loadMangaDex().catch((requestError: unknown) => {
-      const noExactMatch = axios.isAxiosError(requestError) && requestError.response?.status === 404
+    loadChapters().catch((requestError: unknown) => {
       if (active) {
-        setMangaDexResult({
+        setChapterSourceResult({
           id,
-          manga: null,
-          chapters: [],
-          candidates: [],
-          notFound: noExactMatch,
-          error: noExactMatch ? '' : getApiErrorMessage(requestError),
+          source: 'error',
+          message: getApiErrorMessage(requestError),
         })
       }
     })
     return () => { active = false }
-  }, [id, manualMangaDexQuery, selectedMangaDexId, validId])
+  }, [id, media, validId])
 
   if (!validId) {
     return <main className="reader-content"><ErrorMessage message="Mã manga AniList không hợp lệ." /></main>
@@ -189,7 +263,6 @@ export function AniListDetailPage() {
   if (loading) {
     return <main className="reader-content"><Loading label="Đang tải thông tin manga..." /></main>
   }
-  const media = loadResult?.id === id ? loadResult.media : null
   const error = loadResult?.id === id ? loadResult.error : ''
   if (error || !media) {
     return (
@@ -202,30 +275,56 @@ export function AniListDetailPage() {
     )
   }
 
-  const currentMangaDex = mangaDexResult?.id === id ? mangaDexResult : null
-  const allChapters = currentMangaDex?.chapters ?? []
-  const readableChapters = allChapters.filter((chapter) => chapter.pages > 0)
-  const availableLanguages = [...new Set(readableChapters.map((chapter) => chapter.language).filter(Boolean))]
+  const currentSource = chapterSourceResult?.id === id ? chapterSourceResult : null
+  const chaptersLoaded = currentSource?.source === 'comichub' || currentSource?.source === 'mangadex'
+  const sourceNotFound = currentSource?.source === 'not-found'
+  const mangaDexManga = currentSource?.source === 'mangadex' ? currentSource.manga : null
+  const availableLanguages = currentSource?.source === 'mangadex'
+    ? [...new Set(currentSource.chapters.map((chapter) => chapter.language).filter(Boolean))]
+    : []
   const requestedLanguage = searchParams.get('lang') ?? ''
   const preferredLanguage = ['vi', 'en', 'pt-br'].find((candidate) => availableLanguages.includes(candidate))
     ?? availableLanguages[0]
     ?? 'all'
-  const selectedLanguage = requestedLanguage === 'all' || availableLanguages.includes(requestedLanguage)
-    ? requestedLanguage
-    : preferredLanguage
-  const mangaSearchText = mangaSearchInput?.id === id
-    ? mangaSearchInput.value
-    : manualMangaDexQuery || media.title
+  const selectedLanguage = currentSource?.source === 'comichub'
+    ? 'all'
+    : requestedLanguage === 'all' || availableLanguages.includes(requestedLanguage)
+      ? requestedLanguage
+      : preferredLanguage
+  const allChapterEntries: AniListChapterEntry[] = currentSource?.source === 'comichub'
+    ? currentSource.chapters.map((chapter) => ({
+        id: String(chapter.id),
+        source: 'comichub',
+        number: `Chương ${chapter.chapterNumber}`,
+        title: chapter.title || `Chương ${chapter.chapterNumber}`,
+        pages: chapter.pageCount,
+        publishedAt: chapter.publishedAt,
+        externalUrl: null,
+      }))
+    : currentSource?.source === 'mangadex'
+      ? currentSource.chapters.map((chapter) => ({
+          id: chapter.id,
+          source: 'mangadex',
+          number: chapter.chapter ? `Chương ${chapter.chapter}` : 'Chương ngoài số',
+          title: chapter.title || 'Chưa có tên chương',
+          pages: chapter.pages,
+          publishedAt: chapter.publishAt,
+          externalUrl: chapter.externalUrl,
+          language: chapter.language,
+          mangaDexChapter: chapter,
+        }))
+      : []
   const chaptersAscending = selectedLanguage === 'all'
-    ? readableChapters
-    : readableChapters.filter((chapter) => chapter.language === selectedLanguage)
+    ? allChapterEntries
+    : allChapterEntries.filter((chapter) => chapter.language === selectedLanguage)
   const chaptersDescending = [...chaptersAscending].reverse()
-  const firstChapter = chaptersAscending[0] ?? null
-  const latestChapter = chaptersAscending[chaptersAscending.length - 1] ?? null
-  const readerContext: MangaDexReaderContext | null = currentMangaDex?.manga
+  const readableChapters = chaptersAscending.filter((chapter) => chapter.pages > 0 || chapter.externalUrl)
+  const firstChapter = readableChapters[0] ?? null
+  const latestChapter = readableChapters[readableChapters.length - 1] ?? null
+  const readerContext: MangaDexReaderContext | null = mangaDexManga
     ? {
         mediaId: id,
-        mangaId: currentMangaDex.manga.id,
+        mangaId: mangaDexManga.id,
         mangaTitle: media.title,
         language: selectedLanguage,
       }
@@ -239,32 +338,6 @@ export function AniListDetailPage() {
   const changeLanguage = (language: string) => {
     const next = new URLSearchParams(searchParams)
     next.set('lang', language)
-    setSearchParams(next)
-  }
-
-  const selectMangaDex = (mangaId: string) => {
-    const next = new URLSearchParams(searchParams)
-    next.set('md', mangaId)
-    next.delete('lang')
-    next.delete('mdq')
-    setSearchParams(next)
-  }
-
-  const searchOtherMangaDexMatches = () => {
-    setMangaSearchInput(null)
-    const next = new URLSearchParams(searchParams)
-    next.set('md', 'search')
-    next.delete('mdq')
-    setSearchParams(next)
-  }
-
-  const submitMangaDexSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const query = mangaSearchText.trim()
-    if (!query) return
-    const next = new URLSearchParams(searchParams)
-    next.set('md', 'search')
-    next.set('mdq', query)
     setSearchParams(next)
   }
 
@@ -293,7 +366,7 @@ export function AniListDetailPage() {
       <nav aria-label="Breadcrumb" className="waka-breadcrumb">
         <Link to="/">Trang chủ</Link>
         <span aria-hidden="true">›</span>
-        <Link to="/anilist">AniList</Link>
+        <Link to="/search">Tìm truyện</Link>
         <span aria-hidden="true">›</span>
         <span>{media.title}</span>
       </nav>
@@ -336,11 +409,13 @@ export function AniListDetailPage() {
                 <div>
                   <span>Số chương đọc được</span>
                   <strong>
-                    {currentMangaDex?.manga
+                    {chaptersLoaded
                       ? `${chaptersAscending.length} chương`
-                      : currentMangaDex
-                        ? 'Chưa chọn bản truyện'
-                        : 'Đang tải...'}
+                      : sourceNotFound
+                        ? 'Chưa có dữ liệu chương'
+                        : currentSource?.source === 'error'
+                          ? 'Không tải được'
+                          : 'Đang tải...'}
                   </strong>
                 </div>
                 <div>
@@ -353,30 +428,30 @@ export function AniListDetailPage() {
 
               <div className="detail-actions waka-detail-actions">
                 {latestChapter ? (
-                  <MangaDexChapterLink
+                  <AniListChapterLink
                     chapter={latestChapter}
                     className="button button-primary waka-read-cta"
                     readerContext={readerContext}
                   >
                     <span aria-hidden="true">📖</span> Đọc chương mới nhất
-                  </MangaDexChapterLink>
+                  </AniListChapterLink>
                 ) : (
                   <button className="button button-primary waka-read-cta" disabled type="button">
-                    {!currentMangaDex
-                      ? 'Đang tải chương...'
-                      : currentMangaDex.manga
-                        ? 'Chưa có trang ảnh để đọc'
-                        : 'Chọn bản truyện để đọc'}
+                    {currentSource?.source === 'error'
+                      ? 'Không tải được chương'
+                      : sourceNotFound
+                        ? 'Chưa có chương từ nguồn đọc'
+                        : 'Đang tải chương...'}
                   </button>
                 )}
                 {firstChapter && (
-                  <MangaDexChapterLink
+                  <AniListChapterLink
                     chapter={firstChapter}
                     className="button button-secondary"
                     readerContext={readerContext}
                   >
                     Đọc từ đầu
-                  </MangaDexChapterLink>
+                  </AniListChapterLink>
                 )}
                 <button className="button button-secondary" onClick={() => void shareManga()} type="button">
                   Chia sẻ
@@ -395,22 +470,19 @@ export function AniListDetailPage() {
             <div className="section-heading">
               <div>
                 <h2>
-                  Chương đọc trong ComicHub ({currentMangaDex?.manga ? chaptersAscending.length : '...'})
+                  Danh sách chương ({chaptersLoaded ? chaptersAscending.length : '...'})
                   {selectedLanguage !== 'all' && ` · ${languageLabels[selectedLanguage] ?? selectedLanguage}`}
                 </h2>
               </div>
               <span className="chapter-count">
-                {currentMangaDex?.manga
+                {chaptersLoaded
                   ? `${chaptersAscending.length} chương`
-                  : currentMangaDex
-                    ? 'Chưa chọn bản truyện'
-                    : 'Đang tải...'}
+                  : sourceNotFound
+                    ? 'Chưa có dữ liệu'
+                    : currentSource?.source === 'error'
+                      ? 'Lỗi tải dữ liệu'
+                      : 'Đang tải...'}
               </span>
-              {currentMangaDex?.manga && (
-                <button className="text-button" onClick={searchOtherMangaDexMatches} type="button">
-                  Đổi bản truyện
-                </button>
-              )}
               {availableLanguages.length > 1 && (
                 <label className="mangadex-language-picker">
                   <span className="sr-only">Ngôn ngữ chương</span>
@@ -425,86 +497,60 @@ export function AniListDetailPage() {
                 </label>
               )}
             </div>
-            {!currentMangaDex ? (
-              <Loading label="Đang đối chiếu truyện trên MangaDex..." />
-            ) : currentMangaDex.error ? (
-              <ErrorMessage message={currentMangaDex.error} />
-            ) : !currentMangaDex.manga ? (
+            {!currentSource ? (
+              <Loading label="Đang dò chương trong ComicHub và MangaDex..." />
+            ) : currentSource.source === 'error' ? (
+              <ErrorMessage message={currentSource.message} />
+            ) : currentSource.source === 'not-found' ? (
               <div className="mangadex-empty-state">
                 <p>
-                  {currentMangaDex.candidates.length > 0
-                    ? 'Chọn đúng bản truyện bên dưới. Chương có trang ảnh công khai sẽ mở ngay trong ComicHub.'
-                    : 'Chưa tìm thấy kết quả phù hợp. Hãy thử tên tiếng Anh, tên gốc hoặc tên khác của manga.'}
+                  AniList không cung cấp danh sách chương. ComicHub đã dò tên chính, tên gốc và bí danh
+                  trong truyện local lẫn MangaDex, bao gồm cả liên kết AniList trên MangaDex, nhưng chưa tìm thấy bản khớp có chương.
                 </p>
-                <form className="mangadex-search-form" onSubmit={submitMangaDexSearch}>
-                  <input
-                    aria-label="Tên manga tìm trên MangaDex"
-                    onChange={(event) => setMangaSearchInput({ id, value: event.target.value })}
-                    placeholder="Nhập tên manga"
-                    value={mangaSearchText}
-                  />
-                  <button className="button button-primary" type="submit">Tìm bản truyện</button>
-                </form>
-                {currentMangaDex.candidates.length > 0 && (
-                  <div className="mangadex-match-list">
-                    {currentMangaDex.candidates.map((candidate) => (
-                      <article className="mangadex-match-card" key={candidate.id}>
-                        <CoverImage
-                          className="mangadex-match-cover"
-                          src={candidate.coverUrl}
-                          title={candidate.title}
-                        />
-                        <div className="mangadex-match-copy">
-                          <strong>{candidate.title}</strong>
-                          {candidate.nativeTitle !== candidate.title && (
-                            <span>{candidate.nativeTitle}</span>
-                          )}
-                          <small>
-                            {candidate.year ? `${candidate.year} · ` : ''}
-                            {candidate.status || 'Trạng thái chưa rõ'}
-                          </small>
-                        </div>
-                        <button
-                          className="button button-secondary"
-                          onClick={() => selectMangaDex(candidate.id)}
-                          type="button"
-                        >
-                          Chọn để đọc ở đây
-                        </button>
-                      </article>
-                    ))}
-                  </div>
-                )}
               </div>
             ) : chaptersDescending.length === 0 ? (
               <p className="mangadex-empty-state">
-                Đã tìm thấy manga, nhưng MangaDex hiện không cung cấp trang ảnh công khai cho chương nào để đọc trong ComicHub.
+                {currentSource.source === 'comichub'
+                  ? 'Đã tìm thấy truyện trong ComicHub nhưng chưa có chương nào được xuất bản.'
+                  : 'Đã tìm thấy bản truyện trên MangaDex nhưng nguồn chưa cung cấp chương nào.'}
               </p>
             ) : (
               <div className="chapter-list">
                 {chaptersDescending.map((chapter) => (
-                  <MangaDexChapterLink
+                  <AniListChapterLink
                     chapter={chapter}
                     className="chapter-row"
                     key={chapter.id}
                     readerContext={readerContext}
                   >
-                    <span className="chapter-row-number">
-                      {chapter.chapter ? `Chương ${chapter.chapter}` : 'Chương ngoài số'}
-                    </span>
-                    <span className="chapter-row-title">{chapter.title || 'Chưa có tên chương'}</span>
+                    <span className="chapter-row-number">{chapter.number}</span>
+                    <span className="chapter-row-title">{chapter.title}</span>
                     <span className="chapter-row-pages">
-                      {chapter.pages} trang
+                      {chapter.pages > 0
+                        ? `${chapter.pages} trang`
+                        : chapter.externalUrl
+                          ? 'Nguồn ngoài'
+                          : 'Chưa có ảnh'}
                     </span>
-                    <span className="chapter-row-date">{formatDate(chapter.publishAt)}</span>
-                    <span className="waka-chapter-read-pill">ĐỌC NGAY</span>
-                  </MangaDexChapterLink>
+                    <span className="chapter-row-date">{formatDate(chapter.publishedAt)}</span>
+                    <span className="waka-chapter-read-pill">
+                      {chapter.pages > 0
+                        ? 'ĐỌC NGAY'
+                        : chapter.externalUrl
+                          ? 'MỞ NGUỒN ↗'
+                          : 'CHƯA CÓ TRANG'}
+                    </span>
+                  </AniListChapterLink>
                 ))}
               </div>
             )}
-            <p className="mangadex-attribution">
-              Thông tin truyện lấy từ AniList. Chương có trang ảnh công khai từ MangaDex được đọc trực tiếp trong ComicHub.
-            </p>
+            {chaptersLoaded && (
+              <p className="mangadex-attribution">
+                {currentSource.source === 'comichub'
+                  ? `Danh sách chương do ComicHub cung cấp từ truyện “${currentSource.comic.title}”.`
+                  : 'Danh sách chương do MangaDex cung cấp. Chương có ảnh sẽ mở trong ComicHub; chương chỉ có liên kết ngoài được ghi rõ tại từng dòng.'}
+              </p>
+            )}
           </section>
           <AniListSocialPanel
             coverUrl={media.coverUrl}
@@ -533,7 +579,7 @@ export function AniListDetailPage() {
             </div>
             <div className="detail-metric">
               <span>Số chương đọc được</span>
-              <strong>{currentMangaDex?.manga ? chaptersAscending.length : '...'}</strong>
+              <strong>{chaptersLoaded ? chaptersAscending.length : '...'}</strong>
             </div>
             <div className="detail-metric">
               <span>Cập nhật</span>
@@ -551,20 +597,28 @@ export function AniListDetailPage() {
             </div>
             <div className="detail-metric">
               <span>Chương đọc</span>
-              {currentMangaDex?.manga ? (
-                <strong>MangaDex API · đọc trong ComicHub</strong>
-              ) : <strong>{currentMangaDex?.notFound ? 'Chưa tìm thấy' : 'Đang kiểm tra...'}</strong>}
+              <strong>
+                {currentSource?.source === 'comichub'
+                  ? `ComicHub · ${currentSource.comic.title}`
+                  : currentSource?.source === 'mangadex'
+                    ? 'MangaDex API · đọc trong ComicHub'
+                    : sourceNotFound
+                      ? 'Chưa tìm thấy nguồn chương'
+                      : currentSource?.source === 'error'
+                        ? 'Lỗi tải dữ liệu'
+                        : 'Đang kiểm tra...'}
+              </strong>
             </div>
-            {currentMangaDex?.manga && (
+            {mangaDexManga && (
               <>
                 <div className="detail-metric">
                   <span>Trạng thái MangaDex</span>
-                  <strong>{currentMangaDex.manga.status || 'Chưa cập nhật'}</strong>
+                  <strong>{mangaDexManga.status || 'Chưa cập nhật'}</strong>
                 </div>
-                {currentMangaDex.manga.scanlationGroups.length > 0 && (
+                {mangaDexManga.scanlationGroups.length > 0 && (
                   <div className="detail-metric">
                     <span>Nhóm dịch</span>
-                    <strong>{currentMangaDex.manga.scanlationGroups.join(', ')}</strong>
+                    <strong>{mangaDexManga.scanlationGroups.join(', ')}</strong>
                   </div>
                 )}
               </>

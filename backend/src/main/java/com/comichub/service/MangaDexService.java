@@ -1,6 +1,7 @@
 package com.comichub.service;
 
 import com.comichub.dto.mangadex.MangaDexChapterResponse;
+import com.comichub.dto.mangadex.MangaDexCatalogResponse;
 import com.comichub.dto.mangadex.MangaDexMangaResponse;
 import com.comichub.dto.mangadex.MangaDexPageResponse;
 import org.slf4j.Logger;
@@ -17,8 +18,9 @@ import tools.jackson.databind.JsonNode;
 
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,14 +55,14 @@ public class MangaDexService {
                     "title", candidate,
                     "limit", 100,
                     "includes[]", "cover_art",
-                    "contentRating[]", "safe"));
+                    "contentRating[]", List.of("safe", "suggestive", "erotica")));
             JsonNode data = response.path("data");
             if (!data.isArray()) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                         "MangaDex trả về dữ liệu không hợp lệ.");
             }
             for (JsonNode item : data) {
-                String mangaId = item.path("id").asText();
+                String mangaId = item.path("id").asString();
                 if (!seenIds.add(mangaId)) continue;
                 if (matchesAnyTitle(item, normalizedCandidates)) {
                     return toManga(item);
@@ -72,12 +74,25 @@ public class MangaDexService {
     }
 
     public List<MangaDexMangaResponse> searchManga(String title, String nativeTitle) {
+        return searchManga(title, nativeTitle, List.of());
+    }
+
+    public List<MangaDexMangaResponse> searchManga(
+            String title, String nativeTitle, List<String> synonyms) {
         if (title == null || title.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tên truyện MangaDex không hợp lệ.");
         }
         Set<String> candidates = new LinkedHashSet<>();
         candidates.add(title.trim());
         if (nativeTitle != null && !nativeTitle.isBlank()) candidates.add(nativeTitle.trim());
+        if (synonyms != null) {
+            synonyms.stream()
+                    .filter(synonym -> synonym != null && !synonym.isBlank())
+                    .map(String::trim)
+                    .filter(synonym -> synonym.length() <= 300)
+                    .limit(4)
+                    .forEach(candidates::add);
+        }
 
         Map<String, MangaDexMangaResponse> matches = new LinkedHashMap<>();
         for (String candidate : candidates) {
@@ -86,25 +101,80 @@ public class MangaDexService {
                     "limit", 20,
                     "order[relevance]", "desc",
                     "includes[]", "cover_art",
-                    "contentRating[]", "safe"));
+                    "contentRating[]", List.of("safe", "suggestive", "erotica")));
             JsonNode data = response.path("data");
             if (!data.isArray()) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                         "MangaDex trả về dữ liệu không hợp lệ.");
             }
             data.forEach(item -> {
-                String mangaId = item.path("id").asText();
+                String mangaId = item.path("id").asString();
                 if (!mangaId.isBlank()) matches.putIfAbsent(mangaId, toManga(item));
             });
         }
-        return matches.values().stream().limit(20).toList();
+        return List.copyOf(matches.values());
+    }
+
+    public MangaDexCatalogResponse getCatalog(
+            String keyword, String publicationStatus, String sort, int page, int size) {
+        if (page < 0 || page > 10000 || size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Phân trang MangaDex không hợp lệ.");
+        }
+        if (keyword != null && keyword.length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Từ khóa MangaDex tối đa 100 ký tự.");
+        }
+        String normalizedStatus = publicationStatus == null || publicationStatus.isBlank()
+                ? null
+                : publicationStatus.trim().toLowerCase(Locale.ROOT);
+        if (normalizedStatus != null
+                && !List.of("ongoing", "completed", "hiatus", "cancelled").contains(normalizedStatus)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Trạng thái MangaDex không hợp lệ.");
+        }
+        String normalizedSort = sort == null || sort.isBlank()
+                ? "latestUploadedChapter"
+                : sort.trim();
+        if (!List.of("latestUploadedChapter", "relevance", "title", "year", "rating")
+                .contains(normalizedSort)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cách sắp xếp MangaDex không hợp lệ.");
+        }
+
+        Map<String, Object> query = new LinkedHashMap<>();
+        query.put("limit", size);
+        query.put("offset", page * size);
+        query.put("hasAvailableChapters", "true");
+        query.put("order[" + normalizedSort + "]", "desc");
+        query.put("includes[]", "cover_art");
+        query.put("contentRating[]", List.of("safe", "suggestive", "erotica"));
+        if (keyword != null && !keyword.isBlank()) query.put("title", keyword.trim());
+        if (normalizedStatus != null) query.put("status[]", normalizedStatus);
+
+        JsonNode response = get("/manga", query);
+        JsonNode data = response.path("data");
+        if (!data.isArray()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "MangaDex trả về danh sách truyện không hợp lệ.");
+        }
+        List<MangaDexMangaResponse> items = new ArrayList<>();
+        data.forEach(item -> items.add(toManga(item)));
+        JsonNode totalNode = response.path("total");
+        long total = totalNode.canConvertToLong() ? totalNode.longValue() : (long) page * size + items.size();
+        return new MangaDexCatalogResponse(
+                List.copyOf(items),
+                page,
+                (long) (page + 1) * size < total,
+                total);
     }
 
     public MangaDexMangaResponse getManga(String mangaId) {
         validateMangaId(mangaId);
-        JsonNode response = get("/manga/" + mangaId, Map.of("includes[]", "cover_art"));
+        JsonNode response = get("/manga/" + mangaId, Map.of(
+                "includes[]", List.of("cover_art", "author", "artist")));
         JsonNode manga = response.path("data");
-        if (!manga.isObject() || manga.path("id").asText().isBlank()) {
+        if (!manga.isObject() || manga.path("id").asString().isBlank()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "Không tìm thấy truyện MangaDex.");
         }
@@ -121,10 +191,7 @@ public class MangaDexService {
 
     public List<MangaDexChapterResponse> listChapters(String mangaId, String language) {
         validateMangaId(mangaId);
-        String normalizedLanguage = language == null ? "en" : language.trim().toLowerCase(Locale.ROOT);
-        if (!"all".equals(normalizedLanguage) && !normalizedLanguage.matches("^[a-z]{2}(-[a-z]{2})?$")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ngôn ngữ chương không hợp lệ.");
-        }
+        String normalizedLanguage = normalizeChapterLanguage(language);
         Map<String, Object> query = new LinkedHashMap<>();
         query.put("limit", 100);
         if (!"all".equals(normalizedLanguage)) {
@@ -144,7 +211,11 @@ public class MangaDexService {
                         "MangaDex trả về danh sách chương không hợp lệ.");
             }
             int batchSize = data.size();
-            data.forEach(item -> chapters.add(toChapter(item)));
+            data.forEach(item -> {
+                if (!item.path("attributes").path("isUnavailable").asBoolean(false)) {
+                    chapters.add(toChapter(item));
+                }
+            });
             if (response.path("total").isIntegralNumber()) {
                 total = response.path("total").longValue();
             } else if (batchSize < 100) {
@@ -156,6 +227,58 @@ public class MangaDexService {
         return List.copyOf(chapters);
     }
 
+    public List<MangaDexChapterResponse> listLatestChapters(String mangaId, String language, int count) {
+        validateMangaId(mangaId);
+        if (count < 1 || count > 10) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Số chương xem trước phải nằm trong khoảng 1 đến 10.");
+        }
+        String normalizedLanguage = normalizeChapterLanguage(language);
+        return fetchChapterBatch(mangaId, normalizedLanguage, count * 3, "readableAt", "desc")
+                .stream()
+                .limit(count)
+                .toList();
+    }
+
+    public List<MangaDexChapterResponse> listFirstChapters(String mangaId, String language) {
+        validateMangaId(mangaId);
+        String normalizedLanguage = normalizeChapterLanguage(language);
+        return fetchChapterBatch(mangaId, normalizedLanguage, 20, "chapter", "asc")
+                .stream()
+                .limit(1)
+                .toList();
+    }
+
+    private List<MangaDexChapterResponse> fetchChapterBatch(
+            String mangaId, String language, int limit, String orderBy, String direction) {
+        Map<String, Object> query = new LinkedHashMap<>();
+        query.put("limit", limit);
+        if (!"all".equals(language)) query.put("translatedLanguage[]", language);
+        query.put("order[" + orderBy + "]", direction);
+        query.put("includes[]", "scanlation_group");
+        JsonNode response = get("/manga/" + mangaId + "/feed", query);
+        JsonNode data = response.path("data");
+        if (!data.isArray()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "MangaDex trả về danh sách chương không hợp lệ.");
+        }
+        List<MangaDexChapterResponse> chapters = new ArrayList<>();
+        data.forEach(item -> {
+            if (!item.path("attributes").path("isUnavailable").asBoolean(false)) {
+                chapters.add(toChapter(item));
+            }
+        });
+        return List.copyOf(chapters);
+    }
+
+    private static String normalizeChapterLanguage(String language) {
+        String normalizedLanguage = language == null ? "en" : language.trim().toLowerCase(Locale.ROOT);
+        if (!"all".equals(normalizedLanguage) && !normalizedLanguage.matches("^[a-z]{2}(-[a-z]{2})?$")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ngôn ngữ chương không hợp lệ.");
+        }
+        return normalizedLanguage;
+    }
+
     public MangaDexPageResponse getPages(String chapterId) {
         if (chapterId == null || !chapterId.matches("^[0-9a-fA-F-]{36}$")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mã chương MangaDex không hợp lệ.");
@@ -165,15 +288,15 @@ public class MangaDexService {
         JsonNode attributes = chapterData.path("attributes");
         JsonNode server = get("/at-home/server/" + chapterId, Map.of());
         JsonNode chapter = server.path("chapter");
-        if (!server.path("baseUrl").isTextual() || !chapter.isObject()) {
+        if (!server.path("baseUrl").isString() || !chapter.isObject()) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "MangaDex không trả về trang chương hợp lệ.");
         }
-        String baseUrl = server.path("baseUrl").asText();
-        String hash = chapter.path("hash").asText();
+        String baseUrl = server.path("baseUrl").asString();
+        String hash = chapter.path("hash").asString();
         JsonNode dataNodes = chapter.path("data");
         List<String> pages = new ArrayList<>();
         if (dataNodes.isArray()) {
-            dataNodes.forEach(page -> pages.add(baseUrl + "/data/" + hash + "/" + page.asText()));
+            dataNodes.forEach(page -> pages.add(baseUrl + "/data/" + hash + "/" + page.asString()));
         }
         if (pages.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -196,7 +319,13 @@ public class MangaDexService {
             JsonNode response = restClient.get()
                     .uri(uriBuilder -> {
                         uriBuilder.path(path);
-                        query.forEach((key, value) -> uriBuilder.queryParam(key, value));
+                        query.forEach((key, value) -> {
+                            if (value instanceof Collection<?> values) {
+                                uriBuilder.queryParam(key, values.toArray());
+                            } else {
+                                uriBuilder.queryParam(key, value);
+                            }
+                        });
                         return uriBuilder.build();
                     })
                     .accept(MediaType.APPLICATION_JSON)
@@ -235,28 +364,72 @@ public class MangaDexService {
         JsonNode yearNode = attributes.path("year");
         int year = yearNode.isIntegralNumber() ? yearNode.intValue() : 0;
         return new MangaDexMangaResponse(
-                item.path("id").asText(),
+                item.path("id").asString(),
                 primary,
                 nativeTitle,
                 coverUrl,
+                aniListId(attributes),
                 text(attributes, "status"),
                 year,
+                localizedText(attributes.path("description")),
+                namedRelationships(item.path("relationships"), "author"),
+                namedRelationships(item.path("relationships"), "artist"),
+                genreNames(attributes.path("tags")),
+                text(attributes, "updatedAt"),
                 altList,
                 List.of());
+    }
+
+    private static List<String> namedRelationships(JsonNode relationships, String type) {
+        if (!relationships.isArray()) return List.of();
+        Set<String> names = new LinkedHashSet<>();
+        relationships.forEach(relationship -> {
+            if (type.equals(relationship.path("type").asString())) {
+                String name = text(relationship.path("attributes"), "name");
+                if (name != null) names.add(name);
+            }
+        });
+        return List.copyOf(names);
+    }
+
+    private static List<String> genreNames(JsonNode tags) {
+        if (!tags.isArray()) return List.of();
+        Set<String> genres = new LinkedHashSet<>();
+        tags.forEach(tag -> {
+            if ("genre".equals(tag.path("attributes").path("group").asString())) {
+                String name = localizedText(tag.path("attributes").path("name"));
+                if (name != null) genres.add(name);
+            }
+        });
+        return List.copyOf(genres);
+    }
+
+    private static String localizedText(JsonNode translations) {
+        if (translations.isString()) return translations.asString();
+        String english = text(translations, "en");
+        if (english != null) return english;
+        return textMapValues(translations).stream().findFirst().orElse(null);
     }
 
     private static String coverUrl(JsonNode item) {
         JsonNode relationships = item.path("relationships");
         if (!relationships.isArray()) return "";
         for (JsonNode relationship : relationships) {
-            if ("cover_art".equals(relationship.path("type").asText())) {
+            if ("cover_art".equals(relationship.path("type").asString())) {
                 String fileName = text(relationship.path("attributes"), "fileName");
                 if (fileName != null) {
-                    return "https://uploads.mangadex.org/covers/" + item.path("id").asText() + "/" + fileName + ".256.jpg";
+                    return "https://uploads.mangadex.org/covers/" + item.path("id").asString() + "/" + fileName + ".256.jpg";
                 }
             }
         }
         return "";
+    }
+
+    private static Long aniListId(JsonNode attributes) {
+        String id = text(attributes.path("links"), "al");
+        if (id == null || !id.matches("^\\d{1,18}$")) return null;
+        long parsedId = Long.parseLong(id);
+        return parsedId > 0 ? parsedId : null;
     }
 
     private static MangaDexChapterResponse toChapter(JsonNode item) {
@@ -264,7 +437,7 @@ public class MangaDexService {
         String externalUrl = text(attributes, "externalUrl");
         int pages = attributes.path("pages").isIntegralNumber() ? attributes.path("pages").intValue() : 0;
         return new MangaDexChapterResponse(
-                item.path("id").asText(),
+                item.path("id").asString(),
                 text(attributes, "chapter"),
                 text(attributes, "title"),
                 text(attributes, "translatedLanguage"),
@@ -278,7 +451,7 @@ public class MangaDexService {
         if (!relationships.isArray()) return List.of();
         Set<String> names = new LinkedHashSet<>();
         relationships.forEach(relationship -> {
-            if ("scanlation_group".equals(relationship.path("type").asText())) {
+            if ("scanlation_group".equals(relationship.path("type").asString())) {
                 String name = text(relationship.path("attributes"), "name");
                 if (name != null) names.add(name);
             }
@@ -290,14 +463,14 @@ public class MangaDexService {
         Set<String> values = new LinkedHashSet<>();
         if (node == null || !node.isObject()) return values;
         node.properties().forEach(property -> {
-            if (property.getValue().isTextual()) values.add(property.getValue().asText());
+            if (property.getValue().isString()) values.add(property.getValue().asString());
         });
         return values;
     }
 
     private static String text(JsonNode node, String field) {
         JsonNode value = node.path(field);
-        return value.isTextual() && !value.asText().isBlank() ? value.asText() : null;
+        return value.isString() && !value.asString().isBlank() ? value.asString() : null;
     }
 
     private static String normalize(String value) {

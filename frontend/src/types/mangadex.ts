@@ -3,10 +3,23 @@ export interface MangaDexManga {
   title: string
   nativeTitle: string
   coverUrl: string
+  aniListId: number | null
   status: string
   year: number
+  description: string | null
+  authors: string[]
+  artists: string[]
+  genres: string[]
+  updatedAt: string | null
   altTitles: string[]
   scanlationGroups: string[]
+}
+
+export interface MangaDexCatalog {
+  items: MangaDexManga[]
+  currentPage: number
+  hasNextPage: boolean
+  total: number
 }
 
 export interface MangaDexChapter {
@@ -30,8 +43,9 @@ export interface MangaDexPageData {
 }
 
 export interface MangaDexReaderContext {
-  mediaId: number
+  mediaId?: number
   mangaId: string
   mangaTitle: string
   language: string
+  detailPath?: string
 }

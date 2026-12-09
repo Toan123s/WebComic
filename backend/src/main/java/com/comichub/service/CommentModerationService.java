@@ -52,13 +52,14 @@ public class CommentModerationService {
 
     public Assessment assess(String content) {
         if (!enabled) {
+            log.warn("AI comment moderation is disabled; the comment will be rejected");
             return Assessment.review();
         }
 
         ChatClient.Builder builder = chatClientBuilderProvider.getIfAvailable();
         if (builder == null) {
             log.warn("AI comment moderation is enabled but no ChatClient is configured; "
-                    + "leaving the comment pending");
+                    + "the comment will be rejected by moderation policy");
             return Assessment.review();
         }
 
@@ -72,7 +73,7 @@ public class CommentModerationService {
                     .call()
                     .entity(CommentModerationModelResponse.class);
         } catch (TransientAiException | NonTransientAiException exception) {
-            log.warn("AI comment moderation failed ({}); leaving the comment pending",
+            log.warn("AI comment moderation failed ({}); the comment will be rejected",
                     exception.getClass().getSimpleName());
             return Assessment.review();
         }
@@ -81,7 +82,7 @@ public class CommentModerationService {
                 || result.confidence() == null
                 || result.confidence() < 0 || result.confidence() > 1) {
             log.warn("AI comment moderation returned an invalid result; "
-                    + "leaving the comment pending");
+                    + "the comment will be rejected");
             return Assessment.review();
         }
 
@@ -89,7 +90,7 @@ public class CommentModerationService {
         String category = result.category().trim().toUpperCase(Locale.ROOT);
         if (!CATEGORIES.contains(category)) {
             log.warn("AI comment moderation returned an unknown category; "
-                    + "leaving the comment pending");
+                    + "the comment will be rejected");
             return Assessment.review();
         }
 

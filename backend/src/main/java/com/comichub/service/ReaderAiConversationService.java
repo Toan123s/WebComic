@@ -2,7 +2,6 @@ package com.comichub.service;
 
 import com.comichub.dto.ai.ReaderAiChatRequest;
 import com.comichub.dto.ai.ReaderAiChatResponse;
-import com.comichub.dto.ai.CreatorAiChatRequest;
 import com.comichub.dto.ai.ReaderAiConversationMessageResponse;
 import com.comichub.dto.ai.ReaderAiConversationResponse;
 import com.comichub.dto.ai.ReaderAiMessage;
@@ -48,7 +47,6 @@ public class ReaderAiConversationService {
     private final ComicRepository comicRepository;
     private final ComicMapper comicMapper;
     private final ReaderAiService readerAiService;
-    private final CreatorAiService creatorAiService;
     private final ObjectProvider<AniListService> aniListServiceProvider;
 
     public ReaderAiConversationService(
@@ -57,8 +55,7 @@ public class ReaderAiConversationService {
             ReaderAiChatMessageRepository messageRepository,
             ComicRepository comicRepository,
             ComicMapper comicMapper,
-            ReaderAiService readerAiService,
-            CreatorAiService creatorAiService) {
+            ReaderAiService readerAiService) {
         this(
                 userRepository,
                 conversationRepository,
@@ -66,7 +63,6 @@ public class ReaderAiConversationService {
                 comicRepository,
                 comicMapper,
                 readerAiService,
-                creatorAiService,
                 null);
     }
 
@@ -78,7 +74,6 @@ public class ReaderAiConversationService {
             ComicRepository comicRepository,
             ComicMapper comicMapper,
             ReaderAiService readerAiService,
-            CreatorAiService creatorAiService,
             ObjectProvider<AniListService> aniListServiceProvider) {
         this.userRepository = userRepository;
         this.conversationRepository = conversationRepository;
@@ -86,7 +81,6 @@ public class ReaderAiConversationService {
         this.comicRepository = comicRepository;
         this.comicMapper = comicMapper;
         this.readerAiService = readerAiService;
-        this.creatorAiService = creatorAiService;
         this.aniListServiceProvider = aniListServiceProvider;
     }
 
@@ -135,15 +129,6 @@ public class ReaderAiConversationService {
                 request.conversationId(),
                 history -> readerAiService.chat(new ReaderAiChatRequest(
                         request.message(), history, request.conversationId())));
-    }
-
-    public ReaderAiChatResponse chatCreator(
-            String username, CreatorAiChatRequest request) {
-        return chat(
-                username,
-                request.message(),
-                request.conversationId(),
-                history -> creatorAiService.chat(username, request, history));
     }
 
     private ReaderAiChatResponse chat(

@@ -14,7 +14,7 @@ const navigation = [
   { to: '/', label: 'Khám phá', end: true },
   { to: '/updates', label: 'Mới cập nhật' },
   { to: '/search', label: 'Thể loại' },
-  { to: '/anilist', label: 'AniList' },
+  { to: '/#mangadex', label: 'Manga có chương' },
 ]
 
 export function ReaderLayout() {
@@ -87,7 +87,7 @@ export function ReaderLayout() {
                   Thư viện <span aria-hidden="true">⌄</span>
                 </summary>
                 <div className="reader-more-dropdown">
-                  <NavLink className="reader-more-link" to="/reader/bookmarks">Tủ truyện</NavLink>
+                  <NavLink className="reader-more-link" to="/reader/bookmarks">Truyện đã lưu</NavLink>
                   <NavLink className="reader-more-link" to="/reader/following">Đang theo dõi</NavLink>
                   <NavLink className="reader-more-link" to="/reader/history">Lịch sử đọc</NavLink>
                 </div>
@@ -148,7 +148,7 @@ export function ReaderLayout() {
                 <p className="waka-footer-tagline">Nền tảng đọc &amp; xuất bản truyện tranh trực tuyến</p>
                 <div className="waka-footer-contact">
                   <span>Đọc mọi lúc, mọi nơi</span>
-                  <span>Quản lý tủ truyện &amp; theo dõi chương mới</span>
+                  <span>Quản lý truyện đã lưu &amp; theo dõi chương mới</span>
                 </div>
                 <div className="waka-footer-qr-row">
                   <div className="waka-footer-qr">
@@ -166,12 +166,12 @@ export function ReaderLayout() {
                 <Link to="/">Trang chủ</Link>
                 <Link to="/updates">Chương mới cập nhật</Link>
                 <Link to="/search">Tìm kiếm &amp; Thể loại</Link>
-                <Link to="/anilist">Thư viện AniList</Link>
+                <Link to="/#mangadex">Manga có chương</Link>
               </div>
 
               <div className="waka-footer-col">
                 <h3>Thư viện cá nhân</h3>
-                <Link to="/reader/bookmarks">Tủ truyện đã lưu</Link>
+                <Link to="/reader/bookmarks">Truyện đã lưu</Link>
                 <Link to="/reader/following">Đang theo dõi</Link>
                 <Link to="/reader/history">Lịch sử đọc</Link>
                 <Link to="/reader/profile">Hồ sơ tài khoản</Link>

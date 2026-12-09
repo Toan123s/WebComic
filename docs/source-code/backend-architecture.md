@@ -139,15 +139,16 @@ sequenceDiagram
     EL->>CS: "applyAiAssessment(commentId, content, assessment)"
     alt "APPROVE & NONE & confidence >= 0.85"
         CS->>DB: "status -> VISIBLE"
-    else "REJECT & != NONE & confidence >= 0.90"
+    else "AI flags a violation with confidence > 0.70"
         CS->>DB: "status -> REJECTED + hiddenReason"
     else "REVIEW / lỗi AI / confidence thấp"
-        CS->>DB: "Giữ PENDING cho Moderator xử lý"
+        CS->>DB: "status -> REJECTED + reason that AI could not verify safety"
     end
 ```
 
 - Khi cập nhật bình luận (`PATCH /api/comments/{id}`), trạng thái quay lại `PENDING` và kích hoạt lại luồng kiểm duyệt AI bất đồng bộ.
 - `applyAiAssessment` kiểm tra lại bình luận vẫn ở `PENDING` và `content` không thay đổi trong lúc chờ AI tránh race condition.
+- Comment có đánh giá vi phạm rõ ràng với confidence **trên 0.70** được tự động chuyển `REJECTED`. Không có hàng đợi thủ công: trường hợp AI chưa đủ chắc, trả `REVIEW` hoặc gặp lỗi cũng bị từ chối với lý do chưa thể xác minh an toàn. Việc từ chối chỉ áp dụng cho comment, không khóa tài khoản.
 
 ### Trợ lý Reader AI (`ReaderAiService` & `ReaderAiConversationService`)
 - Endpoint `POST /api/reader/ai/chat` kiểm tra `SubscriptionAccessService.canUseReaderAi(username)` (gói `READER_AI` hoặc `CREATOR` còn hạn); nếu hết hạn/chưa mua trả `402 Payment Required`.

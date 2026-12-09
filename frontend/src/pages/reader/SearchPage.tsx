@@ -3,17 +3,17 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { EmptyState } from '../../components/common/EmptyState'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
 import { Loading } from '../../components/common/Loading'
-import { AniListCard } from '../../components/reader/AniListCard'
 import { ComicCard } from '../../components/reader/ComicCard'
-import { aniListApi } from '../../services/api/aniListApi'
+import { MangaDexCard } from '../../components/reader/MangaDexCard'
 import { categoryApi } from '../../services/api/categoryApi'
 import { comicApi } from '../../services/api/comicApi'
+import { mangaDexApi } from '../../services/api/mangaDexApi'
 import { getApiErrorMessage } from '../../services/api/apiClient'
-import type { AniListMedia } from '../../types/anilist'
 import type { Category, ComicPage, ComicSummary, PublicationStatus } from '../../types/comic'
+import type { MangaDexManga } from '../../types/mangadex'
 import {
-  findAniListGenreForLocalCategory,
   findLocalCategoryIdForAniListGenre,
+  matchesMangaDexGenre,
   WAKA_GENRE_OPTIONS,
 } from '../../utils/wakaCatalog'
 
@@ -107,14 +107,13 @@ export function SearchPage() {
   const page = Number.isSafeInteger(parsedPage) && parsedPage >= 0 ? parsedPage : 0
   const [categories, setCategories] = useState<Category[]>([])
   const [results, setResults] = useState<ComicPage<ComicSummary> | null>(null)
-  const [aniListResults, setAniListResults] = useState<AniListMedia[]>([])
-  const [aniListTotal, setAniListTotal] = useState(0)
-  const [aniListPage, setAniListPage] = useState(1)
-  const [aniListHasNextPage, setAniListHasNextPage] = useState(false)
-  const [aniListLoadMoreError, setAniListLoadMoreError] = useState('')
-  const [aniListError, setAniListError] = useState('')
-  const [aniListLoadedKey, setAniListLoadedKey] = useState('')
-  const [aniListLoadingMore, setAniListLoadingMore] = useState(false)
+  const [mangaDexResults, setMangaDexResults] = useState<MangaDexManga[]>([])
+  const [mangaDexPage, setMangaDexPage] = useState(1)
+  const [mangaDexHasMoreState, setMangaDexHasMoreState] = useState(false)
+  const [mangaDexLoadedKey, setMangaDexLoadedKey] = useState('')
+  const [mangaDexLoadingMoreKey, setMangaDexLoadingMoreKey] = useState('')
+  const [mangaDexError, setMangaDexError] = useState('')
+  const [mangaDexLoadMoreError, setMangaDexLoadMoreError] = useState('')
   const [error, setError] = useState('')
   const [loadMoreError, setLoadMoreError] = useState('')
   const [hasMore, setHasMore] = useState(false)
@@ -124,25 +123,31 @@ export function SearchPage() {
   const [retry, setRetry] = useState(0)
   const sentinel = useRef<HTMLDivElement>(null)
   const loadingMoreRef = useRef<string | null>(null)
-  const aniListLoadingMoreRef = useRef<string | null>(null)
   const parsedCategoryId = Number(categoryId)
   const validCategoryId = Number.isSafeInteger(parsedCategoryId) && parsedCategoryId > 0
     ? parsedCategoryId
     : undefined
+  const mangaDexStatus = publicationStatus === 'ONGOING'
+    || publicationStatus === 'COMPLETED'
+    || publicationStatus === 'HIATUS'
+    ? publicationStatus.toLowerCase()
+    : undefined
+  const mangaDexRequestKey = JSON.stringify({
+    keyword,
+    status: mangaDexStatus,
+    retry,
+    enabled: !isUpdatesPage,
+  })
+  const mangaDexLoaded = mangaDexLoadedKey === mangaDexRequestKey
+  const mangaDexLoading = !isUpdatesPage && !mangaDexLoaded
+  const mangaDexHasMore = mangaDexLoaded && mangaDexHasMoreState
+  const mangaDexLoadingMore = mangaDexLoadingMoreKey === mangaDexRequestKey
+  const visibleMangaDexResults = mangaDexLoaded ? mangaDexResults : []
   const mappedLocalCategoryId = aniListGenre
     ? findLocalCategoryIdForAniListGenre(aniListGenre, categories)
     : null
-  const selectedCategory = categories.find((category) => category.id === validCategoryId)
-  const selectedAniListGenre = aniListGenre || findAniListGenreForLocalCategory(selectedCategory) || ''
   const effectiveCategoryId = aniListGenre ? mappedLocalCategoryId ?? undefined : validCategoryId
   const showLocalResults = !aniListGenre || mappedLocalCategoryId !== null
-  const showAniListResults = !validCategoryId || Boolean(selectedAniListGenre)
-  const aniListRequestKey = JSON.stringify({
-    keyword,
-    genre: selectedAniListGenre,
-    enabled: showAniListResults,
-    retry,
-  })
   const requestKey = JSON.stringify({
     keyword,
     categoryId: effectiveCategoryId,
@@ -154,22 +159,15 @@ export function SearchPage() {
   const [loadedKey, setLoadedKey] = useState('')
   const loading = showLocalResults && loadedKey !== requestKey
   const requestKeyRef = useRef(requestKey)
-  const aniListRequestKeyRef = useRef(aniListRequestKey)
-  const aniListLoading = showAniListResults && aniListLoadedKey !== aniListRequestKey
-  const visibleAniListResults = aniListLoadedKey === aniListRequestKey ? aniListResults : []
-  const visibleAniListTotal = aniListLoadedKey === aniListRequestKey ? aniListTotal : 0
+  const mangaDexRequestKeyRef = useRef(mangaDexRequestKey)
 
   useEffect(() => {
     requestKeyRef.current = requestKey
   }, [requestKey])
 
   useEffect(() => {
-    if (aniListRequestKeyRef.current !== aniListRequestKey) {
-      aniListLoadingMoreRef.current = null
-      setAniListLoadingMore(false)
-    }
-    aniListRequestKeyRef.current = aniListRequestKey
-  }, [aniListRequestKey])
+    mangaDexRequestKeyRef.current = mangaDexRequestKey
+  }, [mangaDexRequestKey])
 
   useEffect(() => {
     let active = true
@@ -226,34 +224,37 @@ export function SearchPage() {
 
   useEffect(() => {
     let active = true
-    if (!showAniListResults) {
+    if (isUpdatesPage) {
       return () => { active = false }
     }
 
-    aniListApi.query({
-      search: keyword || undefined,
-      genre: selectedAniListGenre || undefined,
-      sort: 'UPDATED_AT_DESC',
-      page: 1,
-      perPage: pageSize,
+    mangaDexApi.catalog({
+      keyword: keyword || undefined,
+      status: mangaDexStatus,
+      sort: keyword ? 'relevance' : 'latestUploadedChapter',
+      page: 0,
+      size: pageSize,
     })
-      .then((response) => {
-        if (!active) return
-        setAniListResults(response.items)
-        setAniListTotal(response.total)
-        setAniListPage(response.currentPage)
-        setAniListHasNextPage(response.hasNextPage)
-        setAniListError('')
-        setAniListLoadMoreError('')
-        setAniListLoadedKey(aniListRequestKey)
+      .then((catalog) => {
+        if (active) {
+          setMangaDexResults(catalog.items)
+          setMangaDexPage(catalog.currentPage + 1)
+          setMangaDexHasMoreState(catalog.hasNextPage)
+          setMangaDexError('')
+          setMangaDexLoadMoreError('')
+          setMangaDexLoadedKey(mangaDexRequestKey)
+        }
       })
       .catch((requestError: unknown) => {
-        if (!active) return
-        setAniListError(getApiErrorMessage(requestError))
-        setAniListLoadedKey(aniListRequestKey)
+        if (active) {
+          setMangaDexResults([])
+          setMangaDexHasMoreState(false)
+          setMangaDexError(getApiErrorMessage(requestError))
+          setMangaDexLoadedKey(mangaDexRequestKey)
+        }
       })
     return () => { active = false }
-  }, [keyword, selectedAniListGenre, showAniListResults, aniListRequestKey])
+  }, [isUpdatesPage, keyword, mangaDexRequestKey, mangaDexStatus])
 
   const updateParams = (next: Record<string, string>) => {
     const updated = new URLSearchParams(searchParams)
@@ -330,39 +331,42 @@ export function SearchPage() {
     setResults,
   ])
 
-  const loadMoreAniList = async () => {
-    if (!aniListHasNextPage || aniListLoadingMoreRef.current === aniListRequestKey) return
-    const requestKeyAtStart = aniListRequestKey
-    aniListLoadingMoreRef.current = requestKeyAtStart
-    setAniListLoadingMore(true)
-    setAniListLoadMoreError('')
+  const loadMoreMangaDex = useCallback(async () => {
+    if (isUpdatesPage || !mangaDexHasMore || mangaDexLoadingMore) return
+    const requestKeyForPage = mangaDexRequestKey
+    setMangaDexLoadingMoreKey(requestKeyForPage)
+    setMangaDexLoadMoreError('')
     try {
-      const response = await aniListApi.query({
-        search: keyword || undefined,
-        genre: selectedAniListGenre || undefined,
-        sort: 'UPDATED_AT_DESC',
-        page: aniListPage + 1,
-        perPage: pageSize,
+      const catalog = await mangaDexApi.catalog({
+        keyword: keyword || undefined,
+        status: mangaDexStatus,
+        sort: keyword ? 'relevance' : 'latestUploadedChapter',
+        page: mangaDexPage,
+        size: pageSize,
       })
-      if (aniListRequestKeyRef.current !== requestKeyAtStart) return
-      setAniListResults((current) => {
-        const existingIds = new Set(current.map((item) => item.id))
-        return [...current, ...response.items.filter((item) => !existingIds.has(item.id))]
+      if (mangaDexRequestKeyRef.current !== requestKeyForPage) return
+      setMangaDexResults((current) => {
+        const existingIds = new Set(current.map((manga) => manga.id))
+        return [...current, ...catalog.items.filter((manga) => !existingIds.has(manga.id))]
       })
-      setAniListTotal(response.total)
-      setAniListPage(response.currentPage)
-      setAniListHasNextPage(response.hasNextPage)
-    } catch (requestError) {
-      if (aniListRequestKeyRef.current === requestKeyAtStart) {
-        setAniListLoadMoreError(getApiErrorMessage(requestError))
+      setMangaDexPage(catalog.currentPage + 1)
+      setMangaDexHasMoreState(catalog.hasNextPage)
+    } catch (requestError: unknown) {
+      if (mangaDexRequestKeyRef.current === requestKeyForPage) {
+        setMangaDexLoadMoreError(getApiErrorMessage(requestError))
       }
     } finally {
-      if (aniListLoadingMoreRef.current === requestKeyAtStart) {
-        aniListLoadingMoreRef.current = null
-        setAniListLoadingMore(false)
-      }
+      if (mangaDexRequestKeyRef.current === requestKeyForPage) setMangaDexLoadingMoreKey('')
     }
-  }
+  }, [
+    isUpdatesPage,
+    keyword,
+    mangaDexHasMore,
+    mangaDexLoadingMore,
+    mangaDexPage,
+    mangaDexRequestKey,
+    mangaDexStatus,
+  ])
 
   useEffect(() => {
     const element = sentinel.current
@@ -374,6 +378,13 @@ export function SearchPage() {
     return () => observer.disconnect()
   }, [hasMore, loadNextPage, loadingMore])
 
+  const selectedLocalCategory = categories.find((category) => category.id === validCategoryId)
+  const matchingMangaDexResults = visibleMangaDexResults.filter((manga) => matchesMangaDexGenre(
+    manga.genres,
+    aniListGenre || null,
+    selectedLocalCategory,
+  ))
+
   return (
     <main className={`reader-content search-page ${isUpdatesPage ? 'updates-page' : ''}`}>
       <div className={`page-intro ${isUpdatesPage ? 'updates-intro' : ''}`}>
@@ -381,8 +392,8 @@ export function SearchPage() {
           <span className="eyebrow">{isUpdatesPage ? '● CẬP NHẬT TRUYỆN' : 'KHO TRUYỆN COMICHUB'}</span>
           <h1>{isUpdatesPage ? 'Truyện mới cập nhật' : <>Tìm câu chuyện<br /><span>tiếp theo của bạn.</span></>}</h1>
           <p>{isUpdatesPage
-            ? 'Theo dõi truyện công khai trên ComicHub và manga cập nhật từ AniList.'
-            : 'Khám phá truyện ComicHub và manga AniList theo tên, tác giả hoặc thể loại.'}</p>
+            ? 'Theo dõi truyện công khai đã xuất bản trên ComicHub.'
+            : 'Tìm truyện ComicHub hoặc khám phá manga có chapter khả dụng trên MangaDex.'}</p>
         </div>
         {isUpdatesPage && (
           <div className="updates-summary"><strong>{results?.totalElements ?? '—'}</strong><span>truyện ComicHub</span></div>
@@ -470,69 +481,79 @@ export function SearchPage() {
         </section>
       )}
 
-      {showAniListResults && (
-        <section className="reader-section search-results-section anilist-search-results">
+      {!isUpdatesPage && (
+        <section className="reader-section search-results-section">
           <div className="section-heading">
             <div>
               <span className="eyebrow">
-                {keyword ? `ANILIST · KẾT QUẢ CHO “${keyword}”` : 'MANGA CẬP NHẬT TỪ ANILIST'}
+                {aniListGenre
+                  ? `MANGADEX · ${WAKA_GENRE_OPTIONS.find((genre) => genre.aniListGenre === aniListGenre)?.label ?? aniListGenre}`
+                  : categoryId
+                    ? `MANGADEX · ${selectedLocalCategory?.name ?? 'THEO THỂ LOẠI'}`
+                    : 'MANGADEX · CHAPTER KHẢ DỤNG'}
               </span>
               <h2>
-                {aniListLoading
-                  ? 'Đang tìm trên AniList...'
-                  : `${visibleAniListTotal} manga AniList`}
+                {mangaDexLoading
+                  ? 'Đang tìm manga...'
+                  : `${matchingMangaDexResults.length} manga có chương`}
               </h2>
             </div>
-            <Link className="section-link" to="/anilist?sort=UPDATED_AT_DESC">
-              Mở kho AniList <span aria-hidden="true">→</span>
-            </Link>
+            <a className="section-link" href="https://mangadex.org/" rel="noreferrer" target="_blank">
+              Nguồn MangaDex <span aria-hidden="true">↗</span>
+            </a>
           </div>
-          {publicationStatus && (
-            <p className="field-hint">
-              Bộ lọc trạng thái chỉ áp dụng cho truyện ComicHub; AniList được sắp theo cập nhật mới nhất.
-            </p>
-          )}
-          {aniListLoading ? (
-            <Loading label="Đang tải manga từ AniList..." />
-          ) : aniListError ? (
-            <ErrorMessage message={aniListError} onRetry={() => setRetry((value) => value + 1)} />
-          ) : !visibleAniListResults.length ? (
-            <EmptyState
-              actionLabel="Mở kho AniList"
-              actionTo="/anilist"
-              description="Thử từ khóa hoặc thể loại AniList khác."
-              title="Chưa tìm thấy manga phù hợp"
-            />
-          ) : (
+          <p className="field-hint">
+            Manga có chương khả dụng từ MangaDex được lọc cùng từ khóa, thể loại và trạng thái bạn đã chọn.
+          </p>
+          {mangaDexLoading ? (
+            <Loading label="Đang tải manga theo bộ lọc..." />
+          ) : mangaDexError ? (
+            <ErrorMessage message={mangaDexError} onRetry={() => setRetry((value) => value + 1)} />
+          ) : matchingMangaDexResults.length === 0 ? (
             <>
-              <div className="comic-grid anilist-grid">
-                {visibleAniListResults.map((media) => (
-                  <AniListCard key={media.id} media={media} />
-                ))}
-              </div>
-              {aniListLoadMoreError && (
-                <p className="inline-notice" role="status">
-                  {aniListLoadMoreError}{' '}
-                  <button
-                    className="text-button"
-                    onClick={() => {
-                      setAniListLoadMoreError('')
-                      void loadMoreAniList()
-                    }}
-                    type="button"
-                  >
+              <p className="mangadex-empty-state">
+                Không có manga MangaDex phù hợp trong trang dữ liệu đã tải.
+                {mangaDexHasMore && (
+                  <>
+                    {' '}
+                    <button className="text-button" onClick={() => void loadMoreMangaDex()} type="button">
+                      Tải thêm để tìm
+                    </button>
+                  </>
+                )}
+              </p>
+              {mangaDexLoadMoreError && (
+                <p className="form-error" role="alert">
+                  {mangaDexLoadMoreError}{' '}
+                  <button className="text-button" onClick={() => void loadMoreMangaDex()} type="button">
                     Thử lại
                   </button>
                 </p>
               )}
-              {aniListHasNextPage && (
+            </>
+          ) : (
+            <>
+              <div className="comic-grid anilist-grid">
+                {matchingMangaDexResults.map((manga) => (
+                  <MangaDexCard className="anilist-card" key={`search-mangadex-${manga.id}`} manga={manga} />
+                ))}
+              </div>
+              {mangaDexLoadMoreError && (
+                <p className="inline-notice" role="status">
+                  {mangaDexLoadMoreError}{' '}
+                  <button className="text-button" onClick={() => void loadMoreMangaDex()} type="button">
+                    Thử lại
+                  </button>
+                </p>
+              )}
+              {mangaDexHasMore && (
                 <button
                   className="button button-secondary"
-                  disabled={aniListLoadingMore}
-                  onClick={() => void loadMoreAniList()}
+                  disabled={mangaDexLoadingMore}
+                  onClick={() => void loadMoreMangaDex()}
                   type="button"
                 >
-                  {aniListLoadingMore ? 'Đang tải...' : 'Tải thêm từ AniList'}
+                  {mangaDexLoadingMore ? 'Đang tải...' : 'Tải thêm manga có chương'}
                 </button>
               )}
             </>

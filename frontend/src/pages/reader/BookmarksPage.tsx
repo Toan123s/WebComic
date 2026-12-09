@@ -55,14 +55,14 @@ export function BookmarksPage() {
       <div className="page-intro library-intro">
         <div>
           <span className="eyebrow">GÓC RIÊNG CỦA BẠN</span>
-          <h1>Tủ truyện<br /><span>đã lưu.</span></h1>
-          <p>Truyện ComicHub và manga AniList bạn muốn đọc lại.</p>
+          <h1>Truyện<br /><span>đã lưu.</span></h1>
+          <p>Danh sách bạn chủ động lưu để xem lại; đây không phải lịch sử đọc.</p>
         </div>
-        <div className="library-count"><strong>{bookmarks.length}</strong><span>mục trong tủ</span></div>
+        <div className="library-count"><strong>{bookmarks.length}</strong><span>truyện đã lưu</span></div>
       </div>
 
       {loading ? (
-        <Loading label="Đang mở tủ truyện..." />
+        <Loading label="Đang tải truyện đã lưu..." />
       ) : error ? (
         <ErrorMessage message={error} onRetry={load} />
       ) : bookmarks.length === 0 ? (
@@ -70,7 +70,7 @@ export function BookmarksPage() {
           actionLabel="Khám phá truyện"
           actionTo="/search"
           description="Lưu bộ truyện bạn muốn đọc để quay lại bất cứ lúc nào."
-          title="Tủ truyện đang chờ câu chuyện đầu tiên"
+          title="Bạn chưa lưu truyện nào"
         />
       ) : (
         <div className="library-list bookmark-grid">

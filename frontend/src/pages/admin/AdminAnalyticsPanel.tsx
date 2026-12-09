@@ -3,6 +3,7 @@ import { AdminEmpty, AdminError, AdminLoading, AdminStatus } from '../../compone
 import { formatAdminDate } from '../../components/admin/adminUtils'
 import { adminApi } from '../../services/api/adminApi'
 import type { AdminAnalyticsPeriod, AdminAnalyticsSummary } from '../../types/admin'
+import { downloadAnalyticsWorkbook } from './adminAnalyticsExport'
 import './admin-analytics.css'
 
 const pageSize = 10
@@ -170,6 +171,8 @@ export function AdminAnalyticsPanel() {
   const [searchInput, setSearchInput] = useState('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -205,6 +208,20 @@ export function AdminAnalyticsPanel() {
     setPage(0)
   }
 
+  const exportExcel = async () => {
+    if (!result) return
+    setExporting(true)
+    setExportError(null)
+    try {
+      downloadAnalyticsWorkbook(result, periodLabels[result.period])
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'Lỗi không xác định'
+      setExportError(`Không thể tạo file Excel: ${detail}`)
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <section className="admin-analytics">
       <div className="admin-analytics-heading">
@@ -227,6 +244,25 @@ export function AdminAnalyticsPanel() {
             ))}
           </select>
         </label>
+        <div className="admin-analytics-actions">
+          <button
+            className="admin-button"
+            disabled={!result || loading || error !== null || exporting}
+            onClick={() => window.print()}
+            title="Mở hộp thoại in để lưu báo cáo thành PDF"
+            type="button"
+          >
+            Xuất PDF
+          </button>
+          <button
+            className="admin-button is-primary"
+            disabled={!result || loading || error !== null || exporting}
+            onClick={() => void exportExcel()}
+            type="button"
+          >
+            {exporting ? 'Đang xuất…' : 'Xuất Excel'}
+          </button>
+        </div>
       </div>
 
       {loading && <AdminLoading label="Đang tải thống kê…" />}
@@ -235,6 +271,7 @@ export function AdminAnalyticsPanel() {
       )}
       {!loading && error === null && result && (
         <>
+          {exportError && <p className="admin-analytics-export-error" role="alert">{exportError}</p>}
           <p className="admin-analytics-range">
             Khoảng dữ liệu: {formatAdminDate(result.fromDate)} – {formatAdminDate(result.toDate)}
           </p>
@@ -249,6 +286,13 @@ export function AdminAnalyticsPanel() {
               detail="Giao dịch thành công trong kỳ"
               label="Đơn đã thanh toán"
               value={result.paidOrderCount.toLocaleString('vi-VN')}
+            />
+            <MetricCard
+              detail="Doanh thu chia cho số đơn thành công"
+              label="Giá trị trung bình / đơn"
+              value={formatVnd(result.paidOrderCount === 0
+                ? 0
+                : Math.round(result.grossRevenueVnd / result.paidOrderCount))}
             />
             <MetricCard
               detail={`Trong kỳ · tổng cộng ${result.totalUsers.toLocaleString('vi-VN')} tài khoản`}
@@ -281,6 +325,15 @@ export function AdminAnalyticsPanel() {
                 value: entry.registrations,
               }))}
             />
+            <TrendChart
+              description="Số đơn thanh toán thành công mỗi ngày."
+              formatValue={(value) => value.toLocaleString('vi-VN')}
+              title="Đơn đã thanh toán theo ngày"
+              values={result.revenueTrend.map((entry) => ({
+                date: entry.date,
+                value: entry.paidOrderCount,
+              }))}
+            />
           </div>
 
           <div className="admin-analytics-breakdowns">
@@ -293,7 +346,17 @@ export function AdminAnalyticsPanel() {
                 : <div className="admin-analytics-breakdown-list">
                   {result.revenueByPlan.map((entry) => (
                     <div className="admin-analytics-breakdown-row" key={entry.planCode}>
-                      <span><strong>{planLabel(entry.planCode)}</strong><small>{entry.paidOrderCount} đơn</small></span>
+                      <span>
+                        <strong>{planLabel(entry.planCode)}</strong>
+                        <small>
+                          {entry.paidOrderCount.toLocaleString('vi-VN')} đơn · {' '}
+                          {result.grossRevenueVnd === 0
+                            ? '0'
+                            : ((entry.amountVnd / result.grossRevenueVnd) * 100).toLocaleString('vi-VN', {
+                              maximumFractionDigits: 1,
+                            })}% doanh thu
+                        </small>
+                      </span>
                       <strong>{formatVnd(entry.amountVnd)}</strong>
                     </div>
                   ))}
@@ -331,7 +394,7 @@ export function AdminAnalyticsPanel() {
             </div>
           </section>
 
-          <section className="admin-panel admin-analytics-panel">
+          <section className="admin-panel admin-analytics-panel admin-analytics-users">
             <div className="admin-section-heading">
               <div>
                 <h2>Chi tiết theo người dùng</h2>

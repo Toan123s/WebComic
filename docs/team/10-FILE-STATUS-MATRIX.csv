@@ -184,7 +184,6 @@ frontend/src/pages/admin/AdminDashboardPage.tsx,TV2,CHƯA TRIỂN KHAI,File hi�
 frontend/src/pages/admin/AdminProfilePage.tsx,TV2,CHƯA TRIỂN KHAI,File hiện chỉ có comment/khung; cần UI hoặc logic thật theo luồng.,7
 frontend/src/pages/admin/CategoryManagementPage.tsx,TV2,CHƯA TRIỂN KHAI,File hiện chỉ có comment/khung; cần UI hoặc logic thật theo luồng.,7
 frontend/src/pages/admin/ComicManagementPage.tsx,TV2,CHƯA TRIỂN KHAI,File hiện chỉ có comment/khung; cần UI hoặc logic thật theo luồng.,7
-frontend/src/pages/admin/CommentModerationPage.tsx,TV2,CHƯA TRIỂN KHAI,File hiện chỉ có comment/khung; cần UI hoặc logic thật theo luồng.,7
 frontend/src/pages/admin/ModerationLogsPage.tsx,TV2,CHƯA TRIỂN KHAI,File hiện chỉ có comment/khung; cần UI hoặc logic thật theo luồng.,7
 frontend/src/pages/admin/ReportManagementPage.tsx,TV2,CHƯA TRIỂN KHAI,File hiện chỉ có comment/khung; cần UI hoặc logic thật theo luồng.,7
 frontend/src/pages/admin/RoleManagementPage.tsx,TV2,CHƯA TRIỂN KHAI,File hiện chỉ có comment/khung; cần UI hoặc logic thật theo luồng.,7

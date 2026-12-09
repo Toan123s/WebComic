@@ -148,13 +148,6 @@ export function CreatorDashboardPage() {
         </>
       )}
 
-      <CreatorPanel
-        description="Tình trạng tính năng được hiển thị rõ ràng; chưa có nội dung AI giả lập."
-        heading="Trợ lý kịch bản"
-        action={<Link className="creator-button" to="/studio/ai">Xem trạng thái</Link>}
-      >
-        <p className="creator-help">Trợ lý AI chưa được kết nối. Khi dịch vụ sẵn sàng, tính năng sẽ xuất hiện tại đây.</p>
-      </CreatorPanel>
     </CreatorPage>
   )
 }

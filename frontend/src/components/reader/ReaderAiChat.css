@@ -386,6 +386,13 @@
   white-space: pre-line;
 }
 
+.reader-ai-message .reader-ai-recommendation-source {
+  margin: 12px 0 -4px;
+  color: #8bdcc5;
+  font-size: 11px;
+  font-weight: 700;
+}
+
 .reader-ai-recommendations {
   display: grid;
   gap: 8px;

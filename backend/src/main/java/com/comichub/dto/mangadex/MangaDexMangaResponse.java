@@ -7,8 +7,14 @@ public record MangaDexMangaResponse(
         String title,
         String nativeTitle,
         String coverUrl,
+        Long aniListId,
         String status,
         int year,
+        String description,
+        List<String> authors,
+        List<String> artists,
+        List<String> genres,
+        String updatedAt,
         List<String> altTitles,
         List<String> scanlationGroups) {
 }

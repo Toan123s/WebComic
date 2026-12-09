@@ -51,6 +51,43 @@ export function findAniListGenreForLocalCategory(
   ))?.aniListGenre ?? null
 }
 
+export function matchesMangaDexGenre(
+  mangaGenres: readonly string[],
+  aniListGenre: string | null,
+  category?: LocalGenreCategory,
+): boolean {
+  if (!aniListGenre && !category) return true
+
+  const option = WAKA_GENRE_OPTIONS.find((item) => item.aniListGenre === aniListGenre)
+    ?? WAKA_GENRE_OPTIONS.find((item) => item.aniListGenre === findAniListGenreForLocalCategory(category))
+  const terms = [
+    ...(option ? [option.aniListGenre, option.label, ...option.keywords] : []),
+    ...(category ? [category.name, category.slug] : []),
+    ...(aniListGenre ? [aniListGenre] : []),
+  ]
+    .map(normalizeGenre)
+    .filter(Boolean)
+
+  return mangaGenres.some((genre) => {
+    const normalizedGenre = normalizeGenre(genre)
+    if (!normalizedGenre) return false
+    return terms.some((term) => (
+      normalizedGenre === term
+      || normalizedGenre.includes(term)
+      || term.includes(normalizedGenre)
+    ))
+  })
+}
+
+function normalizeGenre(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
 export const WAKA_RANKING_TABS: Array<{ sort: AniListSort; label: string }> = [
   { sort: 'TRENDING_DESC', label: 'Thịnh hành' },
   { sort: 'POPULARITY_DESC', label: 'Đọc nhiều nhất' },

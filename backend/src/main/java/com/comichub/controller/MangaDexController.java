@@ -1,6 +1,7 @@
 package com.comichub.controller;
 
 import com.comichub.dto.mangadex.MangaDexChapterResponse;
+import com.comichub.dto.mangadex.MangaDexCatalogResponse;
 import com.comichub.dto.mangadex.MangaDexMangaResponse;
 import com.comichub.dto.mangadex.MangaDexPageResponse;
 import com.comichub.service.MangaDexService;
@@ -22,6 +23,16 @@ public class MangaDexController {
         this.mangaDexService = mangaDexService;
     }
 
+    @GetMapping("/catalog")
+    public ResponseEntity<MangaDexCatalogResponse> catalog(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "latestUploadedChapter") String sort,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "24") int size) {
+        return ResponseEntity.ok(mangaDexService.getCatalog(keyword, status, sort, page, size));
+    }
+
     @GetMapping("/manga")
     public ResponseEntity<MangaDexMangaResponse> findManga(
             @RequestParam String title,
@@ -32,8 +43,9 @@ public class MangaDexController {
     @GetMapping("/search")
     public ResponseEntity<List<MangaDexMangaResponse>> searchManga(
             @RequestParam String title,
-            @RequestParam(required = false) String nativeTitle) {
-        return ResponseEntity.ok(mangaDexService.searchManga(title, nativeTitle));
+            @RequestParam(required = false) String nativeTitle,
+            @RequestParam(name = "synonyms[]", required = false) List<String> synonyms) {
+        return ResponseEntity.ok(mangaDexService.searchManga(title, nativeTitle, synonyms));
     }
 
     @GetMapping("/manga/{mangaId}")
@@ -46,6 +58,21 @@ public class MangaDexController {
             @PathVariable String mangaId,
             @RequestParam(defaultValue = "en") String language) {
         return ResponseEntity.ok(mangaDexService.listChapters(mangaId, language));
+    }
+
+    @GetMapping("/manga/{mangaId}/chapters/latest")
+    public ResponseEntity<List<MangaDexChapterResponse>> latestChapters(
+            @PathVariable String mangaId,
+            @RequestParam(defaultValue = "all") String language,
+            @RequestParam(defaultValue = "4") int count) {
+        return ResponseEntity.ok(mangaDexService.listLatestChapters(mangaId, language, count));
+    }
+
+    @GetMapping("/manga/{mangaId}/chapters/first")
+    public ResponseEntity<List<MangaDexChapterResponse>> firstChapters(
+            @PathVariable String mangaId,
+            @RequestParam(defaultValue = "all") String language) {
+        return ResponseEntity.ok(mangaDexService.listFirstChapters(mangaId, language));
     }
 
     @GetMapping("/chapter/{chapterId}/pages")

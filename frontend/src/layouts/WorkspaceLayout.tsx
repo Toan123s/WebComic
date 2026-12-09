@@ -16,12 +16,10 @@ const navigation: Record<WorkspaceKind, Array<{ to: string; label: string; end?:
     { to: '/studio/chapters', label: 'Quản lý chương', icon: '▤' },
     { to: '/studio/plans', label: 'Gói Creator', icon: '◇' },
     { to: '/studio/profile', label: 'Hồ sơ tác giả', icon: '◎' },
-    { to: '/studio/ai', label: 'Trợ lý sáng tác', icon: '✳' },
   ],
   admin: [
     { to: '/admin', label: 'Tổng quan', end: true, icon: '▦' },
     { to: '/admin/comics', label: 'Kiểm duyệt nội dung', icon: '▣' },
-    { to: '/admin/comments', label: 'Bình luận', icon: '▤' },
     { to: '/admin/reports', label: 'Báo cáo', icon: '⚑' },
     { to: '/admin/users', label: 'Người dùng', icon: '♙' },
     { to: '/admin/categories', label: 'Thể loại', icon: '◇' },
@@ -48,7 +46,7 @@ export function WorkspaceLayout({ kind }: { kind: WorkspaceKind }) {
   const isAdmin = kind === 'admin'
   const isModerator = session?.roles.includes('MODERATOR') ?? false
   const visibleNavigation = isAdmin && isModerator && !session?.roles.includes('ADMIN')
-    ? navigation.admin.filter((item) => ['/admin/comics', '/admin/comments', '/admin/reports'].includes(item.to))
+    ? navigation.admin.filter((item) => ['/admin/comics', '/admin/reports'].includes(item.to))
     : navigation[kind]
   const activeNavigation = visibleNavigation
     .filter((item) => currentPath === item.to || (!item.end && currentPath.startsWith(`${item.to}/`)))

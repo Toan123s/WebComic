@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
 import { Loading } from '../../components/common/Loading'
@@ -12,22 +12,51 @@ import './CreatorStudio.css'
 
 const allowedImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
+interface SelectedPageFile {
+  file: File
+  previewUrl: string
+}
+
 export function ChapterPagesPage() {
   const { chapterId: rawChapterId } = useParams()
   const chapterId = Number(rawChapterId)
   const validChapterId = Number.isSafeInteger(chapterId) && chapterId > 0
   const [chapter, setChapter] = useState<Chapter | null>(null)
   const [pages, setPages] = useState<ChapterPage[]>([])
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([])
+  const [selectedFiles, setSelectedFiles] = useState<SelectedPageFile[]>([])
+  const selectedFilesRef = useRef<SelectedPageFile[]>([])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [savingOrder, setSavingOrder] = useState(false)
   const [orderDirty, setOrderDirty] = useState(false)
   const [deletingPageId, setDeletingPageId] = useState<number | null>(null)
+  const [zoomedImage, setZoomedImage] = useState<{ src: string; alt: string } | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [fileError, setFileError] = useState('')
+  const closeZoomButtonRef = useRef<HTMLButtonElement>(null)
+  const zoomTriggerRef = useRef<HTMLButtonElement | null>(null)
   const canEditPages = chapter !== null && ['DRAFT', 'REJECTED'].includes(chapter.status)
+
+  useEffect(() => () => {
+    selectedFilesRef.current.forEach(({ previewUrl }) => URL.revokeObjectURL(previewUrl))
+  }, [])
+
+  useEffect(() => {
+    if (!zoomedImage) return
+    const previousOverflow = document.body.style.overflow
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setZoomedImage(null)
+    }
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', closeOnEscape)
+    closeZoomButtonRef.current?.focus()
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', closeOnEscape)
+      if (zoomTriggerRef.current?.isConnected) zoomTriggerRef.current.focus()
+    }
+  }, [zoomedImage])
 
   const loadPages = useCallback(async () => {
     await Promise.resolve()
@@ -65,18 +94,23 @@ export function ChapterPagesPage() {
       return
     }
     setFileError('')
-    setSelectedFiles((current) => [...current, ...items])
+    const addedFiles = items.map((file) => ({
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }))
+    const next = [...selectedFiles, ...addedFiles]
+    selectedFilesRef.current = next
+    setSelectedFiles(next)
     setNotice('')
   }
 
   const moveFile = (index: number, direction: -1 | 1) => {
-    setSelectedFiles((current) => {
-      const target = index + direction
-      if (target < 0 || target >= current.length) return current
-      const reordered = [...current]
-      ;[reordered[index], reordered[target]] = [reordered[target], reordered[index]]
-      return reordered
-    })
+    const target = index + direction
+    if (target < 0 || target >= selectedFiles.length) return
+    const reordered = [...selectedFiles]
+    ;[reordered[index], reordered[target]] = [reordered[target], reordered[index]]
+    selectedFilesRef.current = reordered
+    setSelectedFiles(reordered)
   }
 
   const moveSavedPage = (index: number, direction: -1 | 1) => {
@@ -116,7 +150,12 @@ export function ChapterPagesPage() {
     setError('')
     setNotice('')
     try {
-      await creatorApi.uploadChapterPages(chapterId, selectedFiles)
+      await creatorApi.uploadChapterPages(
+        chapterId,
+        selectedFiles.map(({ file }) => file),
+      )
+      selectedFiles.forEach(({ previewUrl }) => URL.revokeObjectURL(previewUrl))
+      selectedFilesRef.current = []
       setSelectedFiles([])
       setNotice('Tải trang lên thành công. Danh sách bên dưới hiển thị các trang đã lưu.')
       await loadPages()
@@ -180,6 +219,7 @@ export function ChapterPagesPage() {
                 <span>Chọn tệp ảnh</span>
                 <input
                   accept="image/jpeg,image/png,image/webp"
+                  disabled={uploading}
                   multiple
                   onChange={(event) => {
                     selectFiles(event.target.files)
@@ -192,9 +232,24 @@ export function ChapterPagesPage() {
               {selectedFiles.length > 0 && (
                 <>
                   <ol className="creator-file-list" aria-label="Thứ tự tệp sẽ tải lên">
-                    {selectedFiles.map((file, index) => (
+                    {selectedFiles.map(({ file, previewUrl }, index) => (
                       <li key={`${file.name}-${file.lastModified}-${index}`}>
                         <span className="creator-file-list__order">{index + 1}.</span>
+                        <button
+                          aria-label={`Phóng to xem trước ${file.name}`}
+                          className="creator-file-preview"
+                          onClick={(event) => {
+                            zoomTriggerRef.current = event.currentTarget
+                            setZoomedImage({ src: previewUrl, alt: file.name })
+                          }}
+                          type="button"
+                        >
+                          <img
+                            alt=""
+                            className="creator-file-list__preview"
+                            src={previewUrl}
+                          />
+                        </button>
                         <span className="creator-file-list__name">{file.name}</span>
                         <button
                           aria-label={`Chuyển ${file.name} lên`}
@@ -218,7 +273,12 @@ export function ChapterPagesPage() {
                           aria-label={`Bỏ ${file.name}`}
                           className="creator-button creator-button--danger"
                           disabled={uploading}
-                          onClick={() => setSelectedFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                          onClick={() => {
+                            URL.revokeObjectURL(selectedFiles[index].previewUrl)
+                            const next = selectedFiles.filter((_, itemIndex) => itemIndex !== index)
+                            selectedFilesRef.current = next
+                            setSelectedFiles(next)
+                          }}
                           type="button"
                         >
                           Bỏ
@@ -318,6 +378,25 @@ export function ChapterPagesPage() {
           description="Không thể hiển thị trang ảnh khi chưa tải được thông tin chương."
           title="Không có thông tin chương"
         />
+      )}
+      {zoomedImage && (
+        <div
+          aria-label={`Xem trước ${zoomedImage.alt}`}
+          aria-modal="true"
+          className="creator-image-lightbox"
+          role="dialog"
+        >
+          <button
+            aria-label="Đóng ảnh phóng to"
+            className="creator-image-lightbox__close"
+            onClick={() => setZoomedImage(null)}
+            ref={closeZoomButtonRef}
+            type="button"
+          >
+            ×
+          </button>
+          <img alt={zoomedImage.alt} src={zoomedImage.src} />
+        </div>
       )}
     </CreatorPage>
   )

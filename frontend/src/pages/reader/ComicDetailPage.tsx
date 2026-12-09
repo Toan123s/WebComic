@@ -364,12 +364,12 @@ export function ComicDetailPage() {
                   <Link className="button button-secondary" to={`/read/${firstChapter.id}`}>Đọc từ đầu</Link>
                 )}
                 <button
-                  aria-label={bookmark ? 'Bỏ lưu khỏi tủ truyện' : 'Thêm vào tủ truyện'}
+                  aria-label={bookmark ? 'Bỏ khỏi danh sách truyện đã lưu' : 'Lưu truyện'}
                   aria-pressed={bookmark !== null}
                   className={`waka-circle-action ${bookmark ? 'is-saved' : ''}`}
                   disabled={bookmarkBusy}
                   onClick={toggleBookmark}
-                  title={bookmark ? 'Bỏ lưu' : 'Thêm vào tủ truyện'}
+                  title={bookmark ? 'Bỏ lưu' : 'Lưu truyện'}
                   type="button"
                 >
                   {bookmark ? '♥' : '♡'}

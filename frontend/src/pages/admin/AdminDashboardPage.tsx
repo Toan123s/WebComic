@@ -57,7 +57,6 @@ export function AdminDashboardPage() {
             <AdminMetric accent="lavender" detail="Nội dung gửi cập nhật" label="Bản sửa truyện" value={summary.pendingComicRevisions} />
             <AdminMetric accent="amber" detail="Trong hàng đợi kiểm duyệt" label="Chương chờ duyệt" value={summary.pendingChapters} />
             <AdminMetric accent="mint" detail="Nội dung gửi cập nhật" label="Bản sửa chương" value={summary.pendingChapterRevisions} />
-            <AdminMetric accent="lavender" detail="Chờ kiểm duyệt" label="Bình luận chờ duyệt" value={summary.pendingComments} />
             <AdminMetric accent="coral" detail="Chưa có người xử lý" label="Báo cáo mới" value={summary.openReports} />
             <AdminMetric accent="amber" detail="Đang được xử lý" label="Báo cáo đang xử lý" value={summary.inProgressReports} />
           </div>
@@ -74,10 +73,6 @@ export function AdminDashboardPage() {
                 <span className="admin-quick-link__count">
                   {summary.pendingComics + summary.pendingComicRevisions + summary.pendingChapters + summary.pendingChapterRevisions}
                 </span>
-              </Link>
-              <Link className="admin-quick-link" to="/admin/comments">
-                <span><strong>Bình luận</strong><small>Chờ kiểm duyệt</small></span>
-                <span className="admin-quick-link__count">{summary.pendingComments}</span>
               </Link>
               <Link className="admin-quick-link" to="/admin/reports">
                 <span><strong>Báo cáo</strong><small>Mới và đang được xử lý</small></span>

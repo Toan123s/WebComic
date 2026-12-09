@@ -1,24 +1,26 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
-import { bookmarkApi } from '../../services/api/bookmarkApi'
 import { commentApi } from '../../services/api/commentApi'
-import { followApi } from '../../services/api/followApi'
 import { getApiErrorMessage } from '../../services/api/apiClient'
 import { ratingApi } from '../../services/api/ratingApi'
-import type { Bookmark } from '../../types/reader'
-import type { Comment, Follow, Rating } from '../../types/social'
+import type { Comment, Rating } from '../../types/social'
 import { formatDate } from '../../utils/media'
+import { AniListLibraryActions } from './AniListLibraryActions'
 import './ComicSocialPanel.css'
 
 export function AniListSocialPanel({
   mediaId,
   title,
   coverUrl,
+  returnPath = `/anilist/${mediaId}`,
+  showLibraryActions = true,
 }: {
   mediaId: number
   title: string
   coverUrl: string | null
+  returnPath?: string
+  showLibraryActions?: boolean
 }) {
   const { isAuthenticated, session } = useAuth()
   const navigate = useNavigate()
@@ -33,19 +35,12 @@ export function AniListSocialPanel({
   const [ratingError, setRatingError] = useState('')
   const [ratingNotice, setRatingNotice] = useState('')
   const [ratingBusy, setRatingBusy] = useState(false)
-  const [bookmark, setBookmark] = useState<Bookmark | null>(null)
-  const [follow, setFollow] = useState<Follow | null>(null)
-  const [interactionOwnerId, setInteractionOwnerId] = useState<number | null>(null)
-  const [interactionError, setInteractionError] = useState('')
-  const [interactionBusy, setInteractionBusy] = useState(false)
   const sessionUserId = session?.userId ?? null
   const viewerKey = `${mediaId}:${sessionUserId ?? 'anonymous'}`
   const comments = commentsState?.key === viewerKey ? commentsState.items : []
   const rating = ratingState?.key === viewerKey ? ratingState.value : null
   const ratingScore = ratingForm?.key === viewerKey ? ratingForm.score : ''
   const ratingReview = ratingForm?.key === viewerKey ? ratingForm.review : ''
-  const currentBookmark = isAuthenticated && interactionOwnerId === sessionUserId ? bookmark : null
-  const currentFollow = isAuthenticated && interactionOwnerId === sessionUserId ? follow : null
 
   const loadComments = useCallback(async () => {
     setCommentsLoading(true)
@@ -83,40 +78,6 @@ export function AniListSocialPanel({
     return () => { active = false }
   }, [isAuthenticated, mediaId, viewerKey])
 
-  useEffect(() => {
-    let active = true
-    if (!isAuthenticated || sessionUserId === null) return () => { active = false }
-
-    const loadInteractions = async () => {
-      try {
-        const [bookmarks, firstFollowPage] = await Promise.all([
-          bookmarkApi.list(),
-          followApi.list(0, 100, 'ANILIST'),
-        ])
-        let matchingFollow = firstFollowPage.content.find(
-          (item) => item.targetId === mediaId,
-        ) ?? null
-        let page = 1
-        while (!matchingFollow && page < firstFollowPage.totalPages) {
-          const nextPage = await followApi.list(page, 100, 'ANILIST')
-          matchingFollow = nextPage.content.find((item) => item.targetId === mediaId) ?? null
-          page += 1
-        }
-        if (active) {
-          setBookmark(bookmarks.find((item) => item.anilistMediaId === mediaId) ?? null)
-          setFollow(matchingFollow)
-          setInteractionOwnerId(sessionUserId)
-          setInteractionError('')
-        }
-      } catch (requestError) {
-        if (active) setInteractionError(getApiErrorMessage(requestError))
-      }
-    }
-
-    void loadInteractions()
-    return () => { active = false }
-  }, [isAuthenticated, mediaId, sessionUserId])
-
   const hasOwnPendingComment = comments.some(
     (comment) => comment.userId === session?.userId && comment.status === 'PENDING',
   )
@@ -140,57 +101,7 @@ export function AniListSocialPanel({
   }, [hasOwnPendingComment, isAuthenticated, mediaId, viewerKey])
 
   const login = () => {
-    navigate('/login', { state: { from: { pathname: `/anilist/${mediaId}` } } })
-  }
-
-  const toggleBookmark = async () => {
-    if (!isAuthenticated) {
-      login()
-      return
-    }
-    setInteractionBusy(true)
-    setInteractionError('')
-    try {
-      if (currentBookmark) {
-        await bookmarkApi.remove(currentBookmark.id)
-        setBookmark(null)
-      } else {
-        setBookmark(await bookmarkApi.addAniList(mediaId, title, coverUrl))
-      }
-      setInteractionOwnerId(sessionUserId)
-    } catch (requestError) {
-      setInteractionError(getApiErrorMessage(requestError))
-    } finally {
-      setInteractionBusy(false)
-    }
-  }
-
-  const toggleFollow = async () => {
-    if (!isAuthenticated) {
-      login()
-      return
-    }
-    setInteractionBusy(true)
-    setInteractionError('')
-    try {
-      if (currentFollow) {
-        await followApi.remove(currentFollow.id)
-        setFollow(null)
-      } else {
-        setFollow(await followApi.create({
-          targetType: 'ANILIST',
-          targetId: mediaId,
-          notifyEnabled: false,
-          targetName: title,
-          targetImageUrl: coverUrl,
-        }))
-      }
-      setInteractionOwnerId(sessionUserId)
-    } catch (requestError) {
-      setInteractionError(getApiErrorMessage(requestError))
-    } finally {
-      setInteractionBusy(false)
-    }
+    navigate('/login', { state: { from: { pathname: returnPath } } })
   }
 
   const submitComment = async (event: FormEvent<HTMLFormElement>) => {
@@ -268,31 +179,14 @@ export function AniListSocialPanel({
     <div className="comic-social-panel">
       <section className="detail-panel social-interactions">
         <div className="section-heading"><div><h2>Tương tác với manga</h2></div></div>
-        <div className="anilist-social-actions">
-          <button
-            aria-pressed={currentBookmark !== null}
-            className={`button ${currentBookmark ? 'button-saved' : 'button-secondary'}`}
-            disabled={interactionBusy}
-            onClick={() => void toggleBookmark()}
-            type="button"
-          >
-            {interactionBusy ? 'Đang cập nhật...' : currentBookmark ? 'Đã lưu vào tủ truyện' : 'Lưu vào tủ truyện'}
-          </button>
-          <button
-            aria-pressed={currentFollow !== null}
-            className={`button ${currentFollow ? 'button-saved' : 'button-secondary'}`}
-            disabled={interactionBusy}
-            onClick={() => void toggleFollow()}
-            type="button"
-          >
-            {interactionBusy ? 'Đang cập nhật...' : currentFollow ? 'Đang theo dõi' : 'Theo dõi manga'}
-          </button>
-        </div>
-        {!isAuthenticated && (
-          <p className="social-muted"><Link to="/login" state={{ from: { pathname: `/anilist/${mediaId}` } }}>Đăng nhập</Link> để lưu manga và theo dõi.</p>
+        {showLibraryActions && (
+          <AniListLibraryActions
+            coverUrl={coverUrl}
+            mediaId={mediaId}
+            returnPath={returnPath}
+            title={title}
+          />
         )}
-        {interactionError && <p className="social-error" role="alert">{interactionError}</p>}
-        {currentFollow && <p className="social-muted">Theo dõi manga đã lưu vào thư viện. Thông báo chương mới từ AniList chưa được cung cấp.</p>}
 
         <form className="social-form" onSubmit={(event) => void submitRating(event)}>
           <label htmlFor={`anilist-rating-${mediaId}`}>Đánh giá của cộng đồng ComicHub</label>
@@ -319,7 +213,7 @@ export function AniListSocialPanel({
                 {ratingBusy ? 'Đang lưu...' : rating?.score ? 'Cập nhật đánh giá' : 'Gửi đánh giá'}
               </button>
             ) : (
-              <Link className="button button-primary" to="/login" state={{ from: { pathname: `/anilist/${mediaId}` } }}>
+              <Link className="button button-primary" to="/login" state={{ from: { pathname: returnPath } }}>
                 Đăng nhập để đánh giá
               </Link>
             )}
@@ -382,7 +276,7 @@ export function AniListSocialPanel({
                 {commentBusy ? 'Đang gửi...' : 'Gửi bình luận'}
               </button>
             ) : (
-              <Link className="button button-primary" to="/login" state={{ from: { pathname: `/anilist/${mediaId}` } }}>
+              <Link className="button button-primary" to="/login" state={{ from: { pathname: returnPath } }}>
                 Đăng nhập để bình luận
               </Link>
             )}

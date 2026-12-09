@@ -20,6 +20,7 @@ export interface AniListMedia {
   averageScore: number | null
   popularity: number | null
   updatedAt: number | null
+  synonyms?: string[]
 }
 
 export interface AniListSearchResponse {

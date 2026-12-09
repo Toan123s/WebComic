@@ -151,7 +151,7 @@ export function SubscriptionPage({ planCode }: { planCode: SubscriptionPlan['cod
             </p>
             <h1>Viết nên thế giới <span>của riêng bạn.</span></h1>
             <p className="creator-hero__lead">
-              Quản lý truyện, cập nhật chương và phát triển ý tưởng với bộ công cụ dành riêng cho tác giả.
+              Quản lý truyện và cập nhật chương với bộ công cụ dành riêng cho tác giả.
             </p>
             <div className="creator-hero__actions">
               <a className="creator-hero__primary" href="#creator-plan">
@@ -164,7 +164,7 @@ export function SubscriptionPage({ planCode }: { planCode: SubscriptionPlan['cod
             <div className="creator-hero__tags" aria-label="Công cụ dành cho tác giả">
               <span>Quản lý tác phẩm</span>
               <span>Chương truyện</span>
-              <span>Creator AI</span>
+              <span>Quản lý chương</span>
             </div>
           </div>
           <div aria-hidden="true" className="creator-hero__art">
@@ -235,7 +235,7 @@ export function SubscriptionPage({ planCode }: { planCode: SubscriptionPlan['cod
             : <h1>Gói dành cho độc giả</h1>}
           <p>
             {isCreatorPlan
-              ? 'Mở quyền sáng tác, quản lý tác phẩm và sử dụng công cụ Creator AI.'
+              ? 'Mở quyền sáng tác, quản lý tác phẩm và chương truyện.'
               : 'Đọc truyện vẫn miễn phí. Gói này mở quyền sử dụng ComicHub AI.'}
           </p>
         </header>
@@ -365,8 +365,8 @@ export function SubscriptionPage({ planCode }: { planCode: SubscriptionPlan['cod
               </article>
               <article className="creator-benefit">
                 <span className="creator-benefit__number">03</span>
-                <h3>Trợ lực từ Creator AI</h3>
-                <p>Rà soát mô tả hoặc chương và tìm thêm tác phẩm tham khảo ngay trong Studio.</p>
+                <h3>Quản lý trang truyện</h3>
+                <p>Tải lên, sắp xếp và cập nhật trang ảnh cho từng chương trước khi gửi duyệt.</p>
               </article>
             </div>
           </section>

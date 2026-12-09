@@ -149,6 +149,52 @@ class ReaderAiServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void categoryRecommendationsIncludeAniListWhenComicHubHasMatches() {
+        ObjectProvider<AniListService> aniListProvider = mock(ObjectProvider.class);
+        AniListService aniListService = mock(AniListService.class);
+        when(aniListProvider.getIfAvailable()).thenReturn(aniListService);
+
+        Category fantasy = new Category();
+        fantasy.setId(11);
+        fantasy.setName("Fantasy");
+        Comic localFantasy = comic(31L);
+        when(categoryRepository.findAllByOrderByNameAsc()).thenReturn(List.of(fantasy));
+        when(comicRepository.searchPublished(
+                eq("PUBLISHED"), eq(null), eq(11), eq(null), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(localFantasy)));
+        when(comicMapper.toSummaryResponse(localFantasy)).thenReturn(summary(31L));
+
+        AniListMediaResponse externalFantasy = aniListMedia(30003L, "Made in Abyss", "Fantasy");
+        when(aniListService.search(null, "Fantasy", null, "TRENDING_DESC", 1, 5))
+                .thenReturn(new AniListSearchResponse(List.of(externalFantasy), 1, false, 1));
+
+        ReaderAiService serviceWithAniList = new ReaderAiService(
+                comicRepository,
+                categoryRepository,
+                comicCategoryRepository,
+                comicMapper,
+                chatClientBuilderProvider,
+                aniListProvider,
+                true,
+                15);
+
+        ReaderAiChatResponse response = serviceWithAniList.chat(
+                new ReaderAiChatRequest("Tìm truyện fantasy", List.of()));
+
+        assertEquals(List.of(31L),
+                response.recommendations().stream()
+                        .map(ComicSummaryResponse::id)
+                        .toList());
+        assertEquals(List.of(30003L),
+                response.aniListRecommendations().stream()
+                        .map(AniListMediaResponse::id)
+                        .toList());
+        assertTrue(response.reply().contains("ComicHub và thư viện AniList"));
+        verifyNoInteractions(chatClientBuilderProvider);
+    }
+
+    @Test
     void categoryRequestWithoutPublishedMatchesExplainsTheCatalogIsEmptyForThatCategory() {
         Category humor = new Category();
         humor.setId(7);
@@ -407,7 +453,8 @@ class ReaderAiServiceTest {
                 "https://anilist.co/manga/" + id,
                 88,
                 50000,
-                1700000000L);
+                1700000000L,
+                List.of());
     }
 
     private ComicSummaryResponse summary(Long id) {

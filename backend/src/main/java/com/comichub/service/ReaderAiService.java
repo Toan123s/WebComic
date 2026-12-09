@@ -114,7 +114,7 @@ public class ReaderAiService {
     private static final String EXTERNAL_CATALOG_REPLY =
             "Hiện tại mình chỉ tra cứu truyện đã xuất bản trên ComicHub, chưa thể mở link "
                     + "hoặc đọc nội dung truyện bên ngoài hệ thống. Bạn có thể chọn truyện "
-                    + "của mình trong Creator AI để review mô tả hoặc chương.";
+                    + "trong thư viện ComicHub để xem chi tiết và các chương.";
     private static final String SYSTEM_PROMPT = """
             Bạn là trợ lý gợi ý truyện của ComicHub. Trả lời bằng tiếng Việt, ngắn gọn,
             thân thiện và chỉ dựa trên catalog truyện được cung cấp. Chỉ đề xuất ID
@@ -405,25 +405,35 @@ public class ReaderAiService {
                                         .and(Sort.by(Sort.Direction.DESC, "id"))))
                 .getContent();
 
-        if (matchingComics.isEmpty()) {
-            String aniListGenre = alias != null ? alias.aniListGenre() : category.getName();
-            ReaderAiChatResponse aniListFallback = recommendFromAniListByGenre(
-                    aniListGenre,
-                    category.getName(),
-                    message);
-            if (aniListFallback != null) {
-                return aniListFallback;
-            }
+        String aniListGenre = alias != null ? alias.aniListGenre() : category.getName();
+        ReaderAiChatResponse aniListResponse = recommendFromAniListByGenre(
+                aniListGenre,
+                category.getName(),
+                message);
+        if (matchingComics.isEmpty() && aniListResponse != null) {
+            return aniListResponse;
         }
 
-        String reply = matchingComics.isEmpty()
+        List<AniListMediaResponse> aniListRecommendations = aniListResponse == null
+                ? List.of()
+                : aniListResponse.aniListRecommendations();
+        String reply = !matchingComics.isEmpty() && !aniListRecommendations.isEmpty()
+                ? "Mình tìm thấy truyện thuộc thể loại " + category.getName()
+                        + " trong ComicHub và thư viện AniList. "
+                        + "Mình gợi ý từ cả hai nguồn bên dưới nhé!"
+                : !matchingComics.isEmpty()
+                ? "Mình tìm thấy truyện đã xuất bản thuộc thể loại "
+                        + category.getName() + " trong catalog ComicHub. "
+                        + "Mình gợi ý một số truyện phù hợp bên dưới nhé!"
+                : aniListRecommendations.isEmpty()
                 ? "Hiện mình chưa tìm thấy truyện đã xuất bản thuộc thể loại "
                         + category.getName() + " trong catalog."
-                : "Mình tìm thấy truyện đã xuất bản thuộc thể loại "
-                        + category.getName() + " trong catalog. "
-                        + "Mình gợi ý một số truyện phù hợp bên dưới nhé!";
+                : aniListResponse.reply();
         List<Long> comicIds = matchingComics.stream().map(Comic::getId).toList();
-        return new ReaderAiChatResponse(reply, resolveRecommendations(matchingComics, comicIds));
+        return new ReaderAiChatResponse(
+                reply,
+                resolveRecommendations(matchingComics, comicIds),
+                aniListRecommendations);
     }
 
     private ReaderAiChatResponse recommendFromAniListByGenre(
@@ -619,7 +629,7 @@ public class ReaderAiService {
                                 0,
                                 MAX_RECOMMENDATIONS,
                                 Sort.by(Sort.Direction.DESC, "ratingAvg")
-                                        .and(Sort.Direction.DESC, "publishedAt")
+                                        .and(Sort.by(Sort.Direction.DESC, "publishedAt"))
                                         .and(Sort.by(Sort.Direction.DESC, "id"))))
                 .getContent();
         if (!localMatches.isEmpty()) {

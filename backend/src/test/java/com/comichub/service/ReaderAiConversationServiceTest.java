@@ -46,8 +46,6 @@ class ReaderAiConversationServiceTest {
     private ComicMapper comicMapper;
     @Mock
     private ReaderAiService readerAiService;
-    @Mock
-    private CreatorAiService creatorAiService;
 
     private ReaderAiConversationService conversationService;
     private User user;
@@ -61,8 +59,7 @@ class ReaderAiConversationServiceTest {
                 messageRepository,
                 comicRepository,
                 comicMapper,
-                readerAiService,
-                creatorAiService);
+                readerAiService);
 
         user = new User();
         user.setId(41L);

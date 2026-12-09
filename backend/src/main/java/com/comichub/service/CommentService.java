@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 @Service
 @Transactional(readOnly = true)
@@ -36,7 +37,14 @@ public class CommentService {
     private static final String HIDDEN = "HIDDEN";
     private static final String DELETED = "DELETED";
     private static final double AUTO_APPROVE_CONFIDENCE = 0.85;
-    private static final double AUTO_REJECT_CONFIDENCE = 0.90;
+    private static final double AUTO_REJECT_CONFIDENCE = 0.70;
+    private static final Set<String> VIOLATION_CATEGORIES = Set.of(
+            "SPAM",
+            "HARASSMENT",
+            "HATE",
+            "SEXUAL",
+            "THREAT",
+            "PERSONAL_DATA");
 
     private final CommentRepository commentRepository;
     private final ComicRepository comicRepository;
@@ -188,17 +196,31 @@ public class CommentService {
             comment.setStatus(VISIBLE);
             comment.setHiddenBy(null);
             comment.setHiddenReason(null);
-        } else if (assessment.action() == CommentModerationService.Action.REJECT
-                && assessment.confidence() >= AUTO_REJECT_CONFIDENCE) {
+        } else {
             comment.setStatus(REJECTED);
             comment.setHiddenBy(null);
-            comment.setHiddenReason(rejectionReason(assessment.category()));
-        } else {
-            return;
+            comment.setHiddenReason(isConfidentViolation(assessment)
+                    ? rejectionReason(assessment.category())
+                    : uncertainAssessmentRejectionReason());
         }
 
         comment.setUpdatedAt(LocalDateTime.now());
         commentRepository.save(comment);
+    }
+
+    private boolean isConfidentViolation(CommentModerationService.Assessment assessment) {
+        if (assessment.confidence() <= AUTO_REJECT_CONFIDENCE
+                || assessment.category() == null
+                || "NONE".equals(assessment.category())) {
+            return false;
+        }
+        return assessment.action() == CommentModerationService.Action.REJECT
+                || (assessment.action() == CommentModerationService.Action.REVIEW
+                && VIOLATION_CATEGORIES.contains(assessment.category()));
+    }
+
+    private String uncertainAssessmentRejectionReason() {
+        return "AI tự động từ chối: không thể xác nhận bình luận phù hợp với quy tắc cộng đồng.";
     }
 
     @Transactional
